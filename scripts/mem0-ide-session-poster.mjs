@@ -408,7 +408,37 @@ async function postMemory(text, meta) {
   return res.json();
 }
 
-// 全量上送：零 LLM 直投，不做任何字符截断，完整原文入库（mem0 服务端按内容哈希去重）。被 502 拒绝时重试一次，确保会话不丢。
+// 嵌入模型单条输入上限（实测 ~7167 字符可正常嵌入；此处留余量，超过则分块）。
+// 不做任何"截断丢弃"——超长轮次按行边界切成可嵌入的小块，逐块全量上送，
+// 完整原文通过多块拼接还原（mem0 按内容哈希去重，重复提交安全）。
+const CHUNK_LIMIT = 7000;
+
+// 把超长文本切成 <= limit 字符的块：优先在换行处断，单行超长则按字符硬切。
+function splitForEmbed(text, limit) {
+  if (text.length <= limit) return [text];
+  const chunks = [];
+  let cur = "";
+  for (const line of text.split("\n")) {
+    const candidate = cur ? cur + "\n" + line : line;
+    if (candidate.length > limit) {
+      if (cur) {
+        chunks.push(cur);
+        cur = "";
+      }
+      if (line.length > limit) {
+        for (let i = 0; i < line.length; i += limit) chunks.push(line.slice(i, i + limit));
+      } else {
+        cur = line;
+      }
+    } else {
+      cur = candidate;
+    }
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+
+// 全量上送：零 LLM 直投，不丢弃任何字符。被 502 拒绝时重试一次，确保会话不丢。
 async function postMemorySafe(text, meta) {
   try {
     return await postMemory(text, meta);
@@ -474,10 +504,17 @@ async function run() {
           return; // 正常退出，避免异步上下文内 process.exit 触发 uv 断言
         }
         try {
-          await postMemorySafe(text, meta);
+          const chunks = splitForEmbed(text, CHUNK_LIMIT);
+          const chunked = chunks.length > 1;
+          for (let ci = 0; ci < chunks.length; ci++) {
+            const cmeta = chunked
+              ? { ...meta, chunk_index: ci + 1, chunk_total: chunks.length, chunked: true }
+              : meta;
+            await postMemorySafe(chunks[ci], cmeta);
+          }
           posted++;
-          totalPosted++;
-          seq = i + 1; // 仅提交成功后才前进；失败轮次不前进，下次运行重试（避免瞬断导致永久丢轮）
+          totalPosted += chunks.length;
+          seq = i + 1; // 仅整轮提交成功后才前进；失败轮次不前进，下次运行重试（mem0 按内容哈希去重，已成功的块不会重复）
         } catch (e) {
           console.error(`[ide-poster] ${sid} turn ${i + 1} 提交失败: ${e.message}`);
           break;
