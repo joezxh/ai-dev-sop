@@ -1,3 +1,6 @@
 [submodule "mem0"]
 	path = mem0
 	url = https://github.com/mem0ai/mem0.git
+[submodule "OpenViking"]
+	path = OpenViking
+	url = https://github.com/volcengine/OpenViking.git
