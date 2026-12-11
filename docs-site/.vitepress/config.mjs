@@ -122,7 +122,7 @@ export default withMermaidWithoutDayjs(defineConfig({
               { text: '指南', link: '/guide/' },
               { text: 'SOP', link: '/sop/' },
               { text: '参考', link: '/reference/' },
-              { text: 'mem0 控制台', link: 'http://localhost:3001' }
+              { text: 'OpenViking Web Studio', link: 'http://localhost:1933' }
             ]
           },
           {
@@ -226,9 +226,9 @@ export default withMermaidWithoutDayjs(defineConfig({
                 { text: '准备工作', link: '/guide/ready' },
                 { text: '记忆tools字典', collapsible: true,
                   items: [
-                    { text: '安装', link: '/guide/ready.md#1-记忆体安装-mem0' },
+                    { text: '安装', link: '/guide/ready.md#_1-记忆体安装-openviking' },
                     { text: '速查表', link: '/guide/mem-tools' },
-                    { text: 'mem0 配置手册', link: '/guide/mem0-manual' },
+                    { text: 'OpenViking 使用手册', link: '/guide/openviking-manual' },
                     { text: '项目理解', link: '/guide/SOP-M2-understanding' },
                     { text: '开发调试', link: '/guide/SOP-M3-development' },
                     { text: '知识沉淀', link: '/guide/SOP-M4-knowledge' },
@@ -286,7 +286,7 @@ export default withMermaidWithoutDayjs(defineConfig({
               { text: 'Guide', link: '/en/guide/intro' },
               { text: 'SOP', link: '/en/sop/' },
               { text: 'Reference', link: '/en/reference/' },
-              { text: 'mem0 Dashboard', link: 'http://localhost:3001' }
+              { text: 'OpenViking Web Studio', link: 'http://localhost:1933' }
             ]
           },
           {
@@ -338,7 +338,7 @@ export default withMermaidWithoutDayjs(defineConfig({
               { text: 'ガイド', link: '/ja/guide/intro' },
               { text: 'SOP', link: '/ja/sop/' },
               { text: 'リファレンス', link: '/ja/reference/' },
-              { text: 'mem0 ダッシュボード', link: 'http://localhost:3001' }
+              { text: 'OpenViking Web Studio', link: 'http://localhost:1933' }
             ]
           },
           {

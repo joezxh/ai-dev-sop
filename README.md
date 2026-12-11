@@ -10,7 +10,7 @@ This repository contains the complete development SOP for **business-platform**,
 
 - Standardized development workflows from "one-sentence requirement" to "code delivery"
 - Skills for AI coding tools (Cursor, Qoder, CodeBuddy, Claude Code)
-- Long-term memory via self-hosted **mem0** (vector + graph memory), MCP-integrated across all AI IDEs
+- Long-term memory via self-hosted **OpenViking** (context database: memory/resources/skills), MCP-integrated across all AI IDEs
 - Scenario-based pipelines for different development patterns
 - QA automation with end-to-end browser testing
 - Documentation templates and scene prompts
@@ -44,7 +44,7 @@ The core SOP document (`develop-sop.md`) covers:
 | §2 | Prompt Generation - Test prompts, development prompts, scene templates |
 | §3 | Testing & Development - End-to-end execution, batch processing |
 | §4 | Scenario SOPs - Framework, one-sentence, upgrade, copy pipelines |
-| §5 | Long-Term Memory - mem0 memory system (store/retrieve/team sharing) |
+| §5 | Long-Term Memory - OpenViking memory system (store/retrieve/team sharing) |
 | §6 | Documentation - Product research, market research templates |
 
 ### 2. Skills (`skills/`)
@@ -52,10 +52,11 @@ The core SOP document (`develop-sop.md`) covers:
 - **qa-dev**: Test + development automation skill with `/qa-dev` command
 - Supports batch execution, unattended mode, regression testing
 
-### 3. Memory Service (`deploy/mem0/`)
+### 3. Memory Service (`OpenViking/` submodule)
 
-- **mem0**: self-hosted long-term memory service (API :8888 / MCP :8080 / Dashboard :3001),
-  backed by PostgreSQL (pgvector) + Neo4j, MCP-integrated with CodeBuddy / Qoder / Cursor etc.
+- **OpenViking**: self-hosted context database for agents (HTTP/MCP port :1933),
+  filesystem-style memory tree (`viking://` URIs), L0/L1/L2 retrieval, session archiving,
+  ACL-based team sharing; MCP-integrated with Claude Code / CodeBuddy / Cursor etc.
 
 ### 4. Example Projects (`example/`)
 
@@ -84,42 +85,51 @@ The core SOP document (`develop-sop.md`) covers:
 | `copy-app-pipeline.md` | Clone mobile apps (uniapp) |
 | `java-upgrade-pipeline.md` | Technology stack migration |
 
-## Long-Term Memory (mem0)
+## Long-Term Memory (OpenViking)
 
 Provides long-term memory to all AI development tools via MCP:
 
 | Capability | Description |
 |------------|-------------|
-| Long-term memory | Conversations/facts/decisions/preferences, vector retrieval (pgvector) |
-| Graph memory | Entity relation graph (Neo4j), `GRAPH_ENABLED=true` |
-| Team sharing | `git_remote` → `project_id` shared pool, cross-user retrieval |
-| Session transcript | Per-turn Q/A verbatim archive, grouped by `session_id` |
+| Long-term memory | Facts/decisions/preferences via `remember`; semantic search via `search`/`find` |
+| Layered retrieval | L0 abstracts → L1 overview → L2 full text (`read`) |
+| Team sharing | Project memory tree `viking://resources/projects/<id>/` with ACL-based access control |
+| Session archive | Native per-session archive (auto-capture + commit), viewable via `session_history` / Web Studio |
 
 ### Deployment
 
 ```bash
-# One-shot install (mem0 service)
+# One-shot install (OpenViking service, port 1933)
 ./scripts/install-all.sh          # Linux/macOS
 ./scripts/install-all.ps1         # Windows
 
 # Or manual
-cd deploy/mem0 && docker compose up -d
+cd OpenViking && docker compose up -d
 ```
 
 ### IDE Integration
 
+Recommended: the official installer (auto-installs plugin + MCP + credentials):
+
+```bash
+curl -fsSL https://openviking.ai/install | bash   # macOS/Linux
+```
+
+Manual MCP config:
+
 ```json
 {
   "mcpServers": {
-    "mem0-local": {
+    "openviking": {
       "type": "http",
-      "url": "http://127.0.0.1:8080/mcp"
+      "url": "http://127.0.0.1:1933/mcp",
+      "headers": { "Authorization": "Bearer <your-api-key>" }
     }
   }
 }
 ```
 
-See [docs/quick-ref/mem0-manual.md](docs/quick-ref/mem0-manual.md) for the full guide.
+See [docs/quick-ref/openviking-manual.md](docs/quick-ref/openviking-manual.md) for the full guide.
 
 ## Getting Started
 
@@ -149,7 +159,7 @@ rm -rf temp-design
 }
 ```
 
-**Cursor:** Install the `mem0` MCP server (see [docs/ide-config/ide-mcp-templates.md](docs/ide-config/ide-mcp-templates.md)).
+**Cursor:** Install the `openviking` MCP server (see [docs/ide-config/ide-mcp-templates.md](docs/ide-config/ide-mcp-templates.md)).
 
 ### 3. Map Your Codebase
 
@@ -219,17 +229,15 @@ ai-dev-sop/
 │   │       └── DS-DeadCode.md
 │   └── scene/
 ├── skills/
-│   ├── qa-dev/
-│   └── mem0-longterm-memory/   # mem0 memory skill
-└── deploy/
-    └── mem0/               # Self-hosted mem0 (API/MCP/Dashboard)
+│   └── qa-dev/
+└── OpenViking/             # Self-hosted OpenViking context database (submodule)
 ```
 
 ## Resources
 
-- [mem0 Documentation](https://docs.mem0.ai/)
-- [mem0 MCP Integration Guide](https://docs.mem0.ai/platform/mem0-mcp)
-- [Mem0 Cloud Dashboard](https://app.mem0.ai/)
+- [OpenViking Documentation](OpenViking/docs/) (or https://docs.openviking.ai/)
+- [OpenViking Team Best Practices](OpenViking/docs/trae-openviking-team-best-practices.md)
+- [OpenViking Manual](docs/quick-ref/openviking-manual.md)
 
 ## License
 

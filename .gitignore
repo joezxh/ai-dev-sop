@@ -10,10 +10,6 @@ dist
 target
 .DS_Store
 example
-# Local mem0 MCP config (contains api_key — never commit)
-.codebuddy/mem0.config.json
-# Local per-session id for mem0 conversation traceability (regenerated each session)
-.codebuddy/.session_id
 
 # Allow GitHub workflows
 !.github/
@@ -33,8 +29,6 @@ skills
 /tools/mempalace/
 skills
 
-# mem0 本地凭证与会话标识（含密钥，禁止入库）
-.mem0/
 /.superpowers/
 /.github/
 /.codebuddy/

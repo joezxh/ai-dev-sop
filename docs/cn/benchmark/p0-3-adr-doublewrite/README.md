@@ -1,5 +1,5 @@
 > [!WARNING]
-> **已废弃（2026-09-18）**：本文档描述的双轨记忆系统（MemPalace / cbmem-team / codebase-memory-mcp）已移除，记忆功能统一替换为自托管 mem0（见 docs/quick-ref/mem0-manual.md）。本文仅作历史归档保留，内容不再维护。
+> **已废弃（2026-09-18）**：本文档描述的双轨记忆系统（MemPalace / cbmem-team / codebase-memory-mcp）已移除，记忆功能先由早期自托管方案承接，2026-12 起统一迁移至 OpenViking（见 docs/quick-ref/openviking-manual.md）。本文仅作历史归档保留，内容不再维护。
 
 # P0-3 ADR 双写同步工程落地报告 v0.1
 

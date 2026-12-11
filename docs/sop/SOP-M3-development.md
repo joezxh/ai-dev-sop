@@ -5,7 +5,8 @@
 > **目标读者**: 开发者
 > **变更说明**: 旧双轨调试工具（MemPalace / codebase-mem-mcp 的 trace_path、
 > detect_changes、search_graph 等）已移除。代码追踪使用 IDE 原生能力
-> （LSP 语义导航 / 文本搜索 / git），调试记忆使用 mem0 MCP。
+> （LSP 语义导航 / 文本搜索 / git），调试记忆使用 OpenViking MCP
+> （`search` / `find` / `remember`）。
 
 ---
 
@@ -19,9 +20,9 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│              mem0 记忆 + IDE 原生代码追踪                          │
+│              OpenViking 记忆 + IDE 原生代码追踪                    │
 ├───────────────────────────┬─────────────────────────────────────┤
-│   mem0 (调试记忆)          │     IDE 原生 (代码追踪)              │
+│   OpenViking (调试记忆)    │     IDE 原生 (代码追踪)              │
 ├───────────────────────────┼─────────────────────────────────────┤
 │  ✓ 调试发现记录           │  ✓ 代码定位（语义导航/文本搜索）      │
 │  ✓ 历史问题经验           │  ✓ 调用链追踪（LSP calls）           │
@@ -167,11 +168,11 @@ outgoingCalls(filePath="ExceptionHandler.java", scope="handleException")
 ### 4.2 搜索历史经验
 
 ```bash
-# 搜索类似问题的解决方案（mem0）
-search_memories(query="OrderService NPE 历史", top_k=5)
+# 搜索类似问题的解决方案（OpenViking）
+search(query="OrderService NPE 历史")
 
 # 搜索性能问题
-search_memories(query="N+1 查询 解决", top_k=5)
+search(query="N+1 查询 解决")
 ```
 
 **示例**:
@@ -183,7 +184,7 @@ AI 自动调用:
 1. incomingCalls(filePath="OrderService.java", scope="checkStatus")
    → 获取完整调用链
 
-2. search_memories "OrderService NPE 历史"
+2. search "OrderService NPE 历史"
    → 查找团队记忆中的类似问题
 
 输出: 调用链 + 历史解决方案
@@ -192,16 +193,14 @@ AI 自动调用:
 ### 4.3 调试发现保存
 
 ```bash
-# 保存调试发现（mem0，type=note）
-add_memory(
-  text="OrderService.checkStatus() N+1 查询问题: 每次调用执行 5 次额外查询。
-        解决方案: 添加 @BatchSize 注解",
-  api_key="<from config>", git_remote="<from config>",
-  project_id="ai-dev-sop",
-  metadata={"type":"note", "people":[], "created_at":"<ISO8601>"}
-)
+# 保存调试发现（OpenViking，后台抽取自动归类）
+remember(messages=[{
+  "role": "user",
+  "content": "OrderService.checkStatus() N+1 查询问题: 每次调用执行 5 次额外查询。
+              解决方案: 添加 @BatchSize 注解"
+}])
 
-# 会话留痕由 Agent 按 CODEBUDDY.md §2.1 每轮自动提交，无需手动 checkpoint
+# 会话归档由 openviking-memory 插件自动捕获，会话结束时自动提交，无需手动 checkpoint
 ```
 
 ---
@@ -231,11 +230,11 @@ search_code --query "findBy|select.*from" --scope "**/*.java"
 ### 5.3 性能问题记录
 
 ```bash
-add_memory(
-  text="性能问题: 位置 OrderService.listOrders()；问题 N+1 查询；
-        影响 100 个订单 = 101 次查询；解决 使用 @EntityGraph 或 JOIN FETCH",
-  metadata={"type":"note", "people":[], "created_at":"<ISO8601>"}
-)
+remember(messages=[{
+  "role": "user",
+  "content": "性能问题: 位置 OrderService.listOrders()；问题 N+1 查询；
+              影响 100 个订单 = 101 次查询；解决 使用 @EntityGraph 或 JOIN FETCH"
+}])
 ```
 
 ---
@@ -287,11 +286,11 @@ search_code --query "UserService" --scope "**/test/**/*.java"
 │     ↓                                                        │
 │  2. search_code 定位相关代码                                 │
 │     ↓                                                        │
-│  3. search_memories 查历史经验（mem0）                        │
+│  3. search 查历史经验（OpenViking）                         │
 │     ↓                                                        │
 │  4. 分析问题根因                                            │
 │     ↓                                                        │
-│  5. add_memory 记录发现（mem0）                              │
+│  5. remember 记录发现（OpenViking）                         │
 │                                                              │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -309,9 +308,9 @@ search_code --query "UserService" --scope "**/test/**/*.java"
 ### 7.3 注意事项
 
 - **先追踪后搜索**: 先用 LSP 调用层级理解调用链，再用 `search_code` 定位
-- **记录发现**: 调试发现及时 `add_memory` 写入 mem0，避免重复踩坑
+- **记录发现**: 调试发现及时 `remember` 写入 OpenViking，避免重复踩坑
 - **深度限制**: LSP 调用层级默认返回有限页，过深时分段追踪
-- **历史借鉴**: 先 `search_memories` 看是否有人遇到过类似问题
+- **历史借鉴**: 先 `search` 看是否有人遇到过类似问题
 
 ---
 
@@ -366,11 +365,11 @@ search_code --query "getUser" --scope "**/*.java"
 ### 9.3 调试记录丢失
 
 ```
-解决: 会话留痕由 Agent 按 CODEBUDDY.md §2.1 自动提交（每轮 Q/A 入库），
-     无需手动 checkpoint；重要发现用 add_memory(type=note) 显式持久化
+解决: 会话归档由 openviking-memory 插件自动捕获，会话结束时自动提交；
+     重要发现用 remember 显式持久化
 ```
 
 ---
 
-*文档更新: 2026-09-18*
+*文档更新: 2026-12-11*
 *下一步: [SOP-M4: 知识沉淀](./SOP-M4-knowledge.md)*

@@ -567,7 +567,7 @@ flowchart TD
 ### C. 参考资源
 
 - [法律 Claude 中文 Skills 项目](https://github.com/claude-for-legal-ZH)
-- [mem0 官方文档](https://docs.mem0.ai/)
+- [OpenViking 官方文档](https://docs.openviking.ai)
 - [Coding Agent Bench Paper](https://reference/coding-agent-bench/paper)
 
 ---

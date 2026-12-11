@@ -1110,80 +1110,87 @@ Pipeline需要能够：
 [java-upgrade-pipeline.md](java-upgrade-pipeline.md)
 
 
-## 5. mem0 记忆共享
+## 5. OpenViking 记忆共享
 
-mem0 提供向量记忆（PostgreSQL + pgvector）与图记忆（Neo4j），采用原文留痕 +
-可选事实抽取两种写入模式，支持项目共享池跨成员检索与会话留痕回放。
+OpenViking 是面向 AI Agent 的上下文数据库（`viking://` 记忆树 + 分层召回 +
+会话归档），通过 MCP 统一接入各 AI IDE，项目记忆池 + ACL 权限树支持团队共享。
 
 ### 5.1 架构与端点
 
 ```
-AI IDE ──MCP──► mem0-api :8080/mcp ──► PostgreSQL(pgvector) + Neo4j
-                  │ REST :8888
-                  └──► Dashboard :3001（管理/检索/回放）
+AI IDE ──MCP──► OpenViking :1933/mcp ──► viking:// 记忆树（L0/L1/L2 分层）
+                  │ 同一端口 :1933
+                  └──► Web Studio（管理/检索/会话归档浏览）
 ```
 
 | 端点 | 地址 | 用途 |
 |------|------|------|
-| MCP | `http://127.0.0.1:8080/mcp` | IDE 接入 |
-| REST API | `http://localhost:8888`（Docs `/docs`） | 脚本/SDK 批量读写 |
-| Dashboard | `http://localhost:3001` | 记忆浏览/验证/管理 |
+| MCP | `http://127.0.0.1:1933/mcp` | IDE 接入（Streamable HTTP） |
+| 健康检查 | `http://localhost:1933/health` | 服务探针 |
+| Web Studio | `http://localhost:1933` | 记忆/会话归档浏览与管理 |
 
 ### 5.2 安装与部署
 
 ```bash
-# 一键安装（mem0 服务）
+# 一键安装（OpenViking 服务）
 ./scripts/install-all.sh          # Linux/macOS
 ./scripts/install-all.ps1         # Windows
 
-# 或手动
-cd deploy/mem0 && docker compose up -d
-curl -s http://localhost:8888/docs > /dev/null && echo "API OK"
+# 或手动（OpenViking 子模块）
+git submodule update --init --recursive OpenViking
+cd OpenViking && docker compose up -d
+curl -s http://localhost:1933/health > /dev/null && echo "OpenViking OK"
 ```
 
-详细步骤见 [SOP-M1: mem0 记忆系统安装配置指南](/guide/ready#1-记忆体安装-mem0)。
+详细步骤见 [SOP-M1: 记忆系统安装配置指南](/guide/ready#_1-记忆体安装-openviking)。
+IDE 插件接入推荐官方安装器（`curl -fsSL https://openviking.ai/install | bash`；
+Windows：`irm https://openviking.ai/install.ps1 | iex`）。
 
 ### 5.3 凭证与作用域
 
 | 配置 | 位置 | 内容 |
 |------|------|------|
-| MCP 连接 | `~/.codebuddy/mcp.json` → `mem0-local` | 端点与传输方式 |
-| 凭证/作用域 | `.codebuddy/mem0.config.json`（git-ignored） | `api_key` / `admin_user_id` / `project_id` / `git_remote` / `roster` |
-| 行为规则 | 根 `CODEBUDDY.md` | 自动拉取/提交约定 |
+| MCP 连接 | `~/.codebuddy/mcp.json` → `openviking` | `http://127.0.0.1:1933/mcp`（Streamable HTTP） |
+| 客户端凭证 | `~/.openviking/ovcli.conf`（用户级，不入库） | `url` / `api_key` / 可选 `account` / `user` |
+| 项目绑定 | 仓库根 `.openviking/config.json`（入库，仅 peer id） | `{"version":1,"peer":{"id":"<project>"}}` |
+| 行为规则 | 根 `CODEBUDDY.md` | 自动召回/沉淀约定 |
 
-- **项目共享池**：`add_memory` 携带 `git_remote`，服务端解析为 `project_id`；
-  `get_memories(project_id=...)` 跨成员读取全池。
-- **个人隔离**：不带 `project_id` 写入的记忆仅本人 `user_id` 可见。
+- **项目记忆池**：`viking://resources/projects/<project>/`，peer 由 git 仓库派生，
+  同项目成员共享同一记忆空间；检索结果天然按账号 ACL 权限过滤。
+- **个人隔离**：账号未授权目录下的记忆不可见（列表/检索均不返回）。
 
 ### 5.4 核心工具速查
 
 | 工具 | 用途 | 示例 |
 |------|------|------|
-| `add_memory` | 写入记忆 | `add_memory(text=..., git_remote=..., metadata={"type":"decision"})` |
-| `search_memories` | 语义检索 | `search_memories(query="支付网关 决策", top_k=5)` |
-| `get_memories` | 全量拉取共享池 | `get_memories(api_key, project_id="ai-dev-sop")` |
-| `update_memory` | 更新记忆 | `update_memory(memory_id, text)` |
-| `delete_memory` | 删除单条（须用户明示） | - |
-| `list_entities` / `list_events` | 实体与操作流水 | - |
+| `search` | 语义检索记忆/资源（按 ACL 过滤） | `search(query="支付网关 决策")` |
+| `find` | 直接查询指定目录 | `find("viking://resources/projects/ai-dev-sop")` |
+| `read` | 读取 L2 全文（先 L0 摘要/L1 概览判断相关性） | `read(uri=..., abstract=true)` |
+| `ls` | 列目录（支持标签过滤） | `ls(uri=..., tags="type=decision")` |
+| `remember` | 保存持久事实/决策/偏好 | `remember(content=..., tags={"project":"ai-dev-sop","type":"decision"})` |
+| `write` | 写入文档/规范/纪要类内容 | `write(uri=..., content=..., tags=...)` |
+| `session_history` | 回看历史会话归档 | - |
 
-写入模式：`infer=False` 原文留痕（默认，会话归档）；`infer=True` LLM 事实抽取（提炼偏好/知识）。
+另有 `ov` CLI（`ov health` / `ov ls` / `ov find` / `ov read` / `ov write` / `ov export`）
+用于人工浏览与维护。
 
 ### 5.5 自动化约定（CODEBUDDY.md）
 
 | 行为 | 时机 | 说明 |
 |------|------|------|
-| 自动拉取 | 每会话首轮 | `get_memories(project_id=...)` 全池 + 按需 `search_memories`，并向用户汇报召回摘要 |
-| 自动提交（事实） | 发现 durable 事实/决策/偏好时 | `metadata.type = fact/decision/preference/note` |
-| 自动提交（留痕） | 每轮回复完成时 | `Q: <用户原话>\n\nA: <完整回复>`，`metadata.type=conversation`，按 `session_id` 分组 |
+| 自动召回 | 每会话 | OpenViking 插件按会话上下文自动检索并注入相关记忆（L0→L1→L2 分层） |
+| 自动沉淀（事实） | 发现 durable 事实/决策/偏好时 | `remember` 保存，标签 `project` / `type` / `topic` |
+| 会话归档 | 会话结束/压缩时 | 插件自动捕获对话并归档为 Markdown，`session_history` 可查（取代旧逐字留痕方案） |
 
 ### 5.6 团队协作与知识沉淀
 
-- 成员权限（Can Read / Can Edit / Admin）与邀请流程：Dashboard → Settings → Members
-- 知识沉淀规范（metadata.type 分类、质量标准、归纳/蒸馏流程）：
+- 项目记忆池按角色目录（`tech/`、`team/` 等）配置 ACL 权限树；
+  账号/角色/授权细节见子模块文档 `OpenViking/docs/trae-openviking-team-best-practices.md`
+- 知识沉淀规范（标签约定、质量标准、归纳流程）：
   [SOP-M4: 知识沉淀指南](/guide/SOP-M4-knowledge)
-- 团队协作（共享池、ADR 管理、Onboarding）：[SOP-M5: 团队协作指南](/guide/SOP-M5-collaboration)
+- 团队协作（记忆池、ADR 管理、Onboarding）：[SOP-M5: 团队协作指南](/guide/SOP-M5-collaboration)
 - 各 IDE 配置模板：IDE MCP 配置模板：仓库 `docs/ide-config/ide-mcp-templates.md`
-- mem0 完整手册（部署/接入/控制台/自动提交）：[mem0 配置手册](/guide/mem0-manual)
+- OpenViking 完整手册（部署/接入/Web Studio/会话归档）：[OpenViking 使用手册](/guide/openviking-manual)
 
 ## 6.文档编写
 

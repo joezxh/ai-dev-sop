@@ -2,7 +2,7 @@
 
 **AI 開発 SOP とスキル**
 
-AI 支援開発のための包括的な標準作業手順（SOP）リポジトリ。開発ワークフロー、スキルツール、自動化テスト、mem0 長期メモリシステムを備えています。
+AI 支援開発のための包括的な標準作業手順（SOP）リポジトリ。開発ワークフロー、スキルツール、自動化テスト、OpenViking 長期メモリシステムを備えています。
 
 ## 概要
 
@@ -12,7 +12,7 @@ AI 支援開発のための包括的な標準作業手順（SOP）リポジト�
 
 - **7段階パイプライン**：インストール → 理解 → プロンプト生成 → シナリオ選択 → テスト自動化 → ドキュメント自動化 → 運用要件自動化
 - **スキルクラスター**：superpower、gstack、get-shit-done、OpenSpec などの AI 開発スキル
-- **mem0 長期メモリ**：セルフホスト mem0（ベクトル + グラフメモリ）、MCP による全 AI IDE 統合
+- **OpenViking 長期メモリ**：セルフホスト OpenViking コンテキストデータベース（メモリ/リソース/スキル）、MCP による全 AI IDE 統合
 - **シナリオベースパイプライン**：スキャフォールド、一言必要条件、アップグレード、複製、Web/App クローン
 - **QA 自動化**：`/qa-dev` スキルによるエンドツーエンドブラウザ自動化テスト
 - **マルチ IDE サポート**：Cursor、Qoder、CodeBuddy、Claude Code
@@ -46,7 +46,7 @@ AI 支援開発のための包括的な標準作業手順（SOP）リポジト�
 | §2 | プロンプト生成 - テストプロンプト、開発プロンプト、シナリオテンプレート |
 | §3 | テストと開発 - エンドツーエンド実行、バッチ処理 |
 | §4 | シナリオ SOP - スキャフォールド、一言必要条件、アップグレード、複製パイプライン |
-| §5 | 長期メモリ - mem0 メモリシステム（保存/検索/チーム共有） |
+| §5 | 長期メモリ - OpenViking メモリシステム（保存/検索/チーム共有） |
 | §6 | ドキュメント作成 - 製品研究、市場調査テンプレート |
 
 ### 2. スキル（`skills/`）
@@ -54,10 +54,11 @@ AI 支援開発のための包括的な標準作業手順（SOP）リポジト�
 - **qa-dev**: テスト+開発自動化スキル、`/qa-dev` コマンドをサポート
 - バッチ実行、無人モード、回帰テストをサポート
 
-### 3. メモリサービス（`deploy/mem0/`）
+### 3. メモリサービス（`OpenViking/` サブモジュール）
 
-- **mem0**: セルフホスト長期メモリサービス（API :8888 / MCP :8080 / Dashboard :3001）、
-  PostgreSQL(pgvector) + Neo4j 基盤、CodeBuddy / Qoder / Cursor 等へ MCP 統合
+- **OpenViking**: セルフホストの Agent コンテキストデータベース（HTTP/MCP ポート :1933）、
+  ファイルシステム型メモリツリー（`viking://` URI）、L0/L1/L2 階層検索、セッションアーカイブ、ACL チーム共有、
+  Claude Code / CodeBuddy / Cursor 等へ MCP 統合
 
 ### 4. サンプルプロジェクト（`example/`）
 
@@ -86,42 +87,51 @@ AI 支援開発のための包括的な標準作業手順（SOP）リポジト�
 | `copy-app-pipeline.md` | モバイルアプリのクローン（uniapp） |
 | `java-upgrade-pipeline.md` | テクノロジース택 마이グレーション |
 
-## mem0 長期メモリシステム
+## OpenViking 長期メモリシステム
 
 MCP プロトコルですべての AI 開発ツールに長期メモリを提供します：
 
 | 機能 | 説明 |
 |------|------|
-| 長期メモリ | 会話/事実/意思決定/設定、ベクトル検索（pgvector） |
-| グラフメモリ | エンティティ関係グラフ（Neo4j）、`GRAPH_ENABLED=true` |
-| チーム共有 | `git_remote` → `project_id` 共有プール、クロスユーザー検索 |
-| 会話ログ | 毎ターンの Q/A 原文アーカイブ、`session_id` でグループ化 |
+| 長期メモリ | 事実/意思決定/設定を `remember` で保存、`search`/`find` で意味検索 |
+| 階層検索 | L0 サマリー → L1 概観 → L2 全文（`read`） |
+| チーム共有 | `viking://resources/projects/<id>/` プロジェクトメモリプール + ACL 権限制御 |
+| セッションアーカイブ | ネイティブのセッションアーカイブ（自動キャプチャ + 自動コミット）、`session_history` / Web Studio で閲覧 |
 
 ### デプロイ
 
 ```bash
-# ワンクリックインストール（mem0 サービス）
+# ワンクリックインストール（OpenViking サービス）
 ./scripts/install-all.sh          # Linux/macOS
 ./scripts/install-all.ps1         # Windows
 
 # または手動
-cd deploy/mem0 && docker compose up -d
+cd OpenViking && docker compose up -d
 ```
 
 ### IDE 統合
 
+公式インストーラー（プラグイン + 認証情報の自動セットアップ）：
+
+```bash
+curl -fsSL https://openviking.ai/install | bash   # macOS/Linux
+```
+
+手動 MCP 設定：
+
 ```json
 {
   "mcpServers": {
-    "mem0-local": {
+    "openviking": {
       "type": "http",
-      "url": "http://127.0.0.1:8080/mcp"
+      "url": "http://127.0.0.1:1933/mcp",
+      "headers": { "Authorization": "Bearer <your-api-key>" }
     }
   }
 }
 ```
 
-詳細は [docs/quick-ref/mem0-manual.md](docs/quick-ref/mem0-manual.md) を参照。
+詳細は [docs/quick-ref/openviking-manual.md](docs/quick-ref/openviking-manual.md) を参照。
 
 ## クイックスタート
 
@@ -151,7 +161,7 @@ rm -rf temp-design
 }
 ```
 
-**Cursor:** `mem0` MCP サーバーをインストールします（[docs/ide-config/ide-mcp-templates.md](docs/ide-config/ide-mcp-templates.md) 参照）。
+**Cursor:** `openviking` MCP サーバーをインストールします（[docs/ide-config/ide-mcp-templates.md](docs/ide-config/ide-mcp-templates.md) 参照）。
 
 ### 3. コードベースのマップ
 
@@ -221,17 +231,15 @@ ai-dev-sop/
 │   │       └── DS-DeadCode.md
 │   └── scene/
 ├── skills/
-│   ├── qa-dev/
-│   └── mem0-longterm-memory/   # mem0 メモリスキル
-└── deploy/
-    └── mem0/               # セルフホスト mem0（API/MCP/Dashboard）
+│   └── qa-dev/
+└── OpenViking/             # セルフホスト OpenViking コンテキストデータベース（サブモジュール）
 ```
 
 ## リソースリンク
 
-- [mem0 ドキュメント](https://docs.mem0.ai/)
-- [mem0 MCP 統合ガイド](https://docs.mem0.ai/platform/mem0-mcp)
-- [Mem0 Cloud Dashboard](https://app.mem0.ai/)
+- [OpenViking 公式ドキュメント](OpenViking/docs/)
+- [OpenViking チームベストプラクティス](OpenViking/docs/trae-openviking-team-best-practices.md)
+- [OpenViking 使用マニュアル](docs/quick-ref/openviking-manual.md)
 
 ## ライセンス
 

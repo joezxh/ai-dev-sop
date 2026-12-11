@@ -1,17 +1,16 @@
-# install-all.ps1 - mem0 记忆系统一键安装脚本 (Windows)
+# install-all.ps1 - OpenViking 记忆系统一键安装脚本 (Windows)
 #
-# 旧双轨记忆系统（MemPalace / cbmem-team / codebase-memory-mcp）已移除，
-# 记忆功能统一由自托管 mem0 提供（deploy/mem0）。
+# 旧自托管记忆方案已于 2026-12 移除，记忆功能统一由 OpenViking 提供
+# （子模块 OpenViking/，Docker 部署，默认端口 1933）。
 #
 # 使用方法:
-#   .\install-all.ps1 [-SkipMem0]
+#   .\install-all.ps1 [-SkipOpenViking]
 #
-# 仅负责 mem0 服务端安装/启动；IDE 接入（MCP 配置 + 规则文件 + 凭证
-# + 转录直投 / IDE 会话转录直投 SessionStart hook + 工具捕获 PostToolUse hook，均零 LLM 逐字留痕）
-# 请运行 scripts\mem0-setup.ps1。
+# 仅负责 OpenViking 服务端安装/启动；IDE 接入（插件 + MCP + 凭证）
+# 请使用 OpenViking 官方安装器，见 docs/ide-config/ide-mcp-templates.md。
 
 param(
-    [switch]$SkipMem0
+    [switch]$SkipOpenViking
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,62 +24,62 @@ function Write-Info([string]$m)    { Write-Host "i $m" -ForegroundColor Yellow }
 function Write-Ok([string]$m)      { Write-Host "`u{2713} $m" -ForegroundColor Green }
 function Write-Fail([string]$m)    { Write-Host "x $m" -ForegroundColor Red }
 
-# ========== mem0 服务安装 ==========
-function Install-Mem0 {
-    if ($SkipMem0) { Write-Info "跳过 mem0 服务安装"; return }
+# ========== OpenViking 服务安装 ==========
+function Install-OpenViking {
+    if ($SkipOpenViking) { Write-Info "跳过 OpenViking 服务安装"; return }
 
-    Write-Header "安装 mem0"
+    Write-Header "安装 OpenViking"
 
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
         Write-Fail "请先安装 Docker: https://docs.docker.com/get-docker/"; exit 1
     }
 
-    $listening = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
+    $ovDir = Join-Path $PSScriptRoot "..\OpenViking"
+    if (-not (Test-Path (Join-Path $ovDir "docker-compose.yml"))) {
+        Write-Fail "缺少 OpenViking 子模块，请先执行: git submodule update --init OpenViking"; exit 1
+    }
+
+    $listening = Get-NetTCPConnection -LocalPort 1933 -State Listen -ErrorAction SilentlyContinue
     if (-not $listening) {
-        Write-Info "启动 mem0 (API:8888 / MCP:8080 / Dashboard:3001)..."
-        $deployDir = Join-Path $PSScriptRoot "..\deploy\mem0"
-        if (-not (Test-Path (Join-Path $deployDir ".env"))) {
-            Write-Fail "缺少 deploy/mem0/.env，请按 docker-compose.yaml 注释准备环境变量"; exit 1
-        }
-        Push-Location $deployDir
+        Write-Info "启动 OpenViking (端口 1933)..."
+        Push-Location $ovDir
         docker compose up -d
-        Write-Info "等待 mem0 启动..."
-        Start-Sleep -Seconds 8
+        Write-Info "等待 OpenViking 启动..."
+        Start-Sleep -Seconds 10
         try {
-            Invoke-WebRequest "http://localhost:8888/docs" -UseBasicParsing -TimeoutSec 10 | Out-Null
-            Write-Ok "mem0 安装成功"
+            Invoke-WebRequest "http://localhost:1933/health" -UseBasicParsing -TimeoutSec 15 | Out-Null
+            Write-Ok "OpenViking 安装成功"
         } catch {
-            Write-Fail "mem0 启动失败，请检查日志: docker compose logs --tail 50"
+            Write-Fail "OpenViking 启动失败，请检查日志: docker compose logs --tail 50"
         }
         Pop-Location
     } else {
-        Write-Info "mem0-api (端口 8080) 已在运行，跳过"
+        Write-Info "OpenViking (端口 1933) 已在运行，跳过"
     }
 }
 
 # ========== 验证 ==========
 function Test-Install {
     Write-Header "验证安装"
-    if (-not $SkipMem0) {
+    if (-not $SkipOpenViking) {
         try {
-            Invoke-WebRequest "http://localhost:8888/docs" -UseBasicParsing -TimeoutSec 5 | Out-Null
-            Write-Ok "mem0 API: http://localhost:8888"
-        } catch { Write-Fail "mem0 API: http://localhost:8888 未响应" }
-        try {
-            Invoke-WebRequest "http://localhost:3001" -UseBasicParsing -TimeoutSec 5 | Out-Null
-            Write-Ok "mem0 Dashboard: http://localhost:3001"
-        } catch { Write-Info "mem0 Dashboard: http://localhost:3001 未响应（可选）" }
+            Invoke-WebRequest "http://localhost:1933/health" -UseBasicParsing -TimeoutSec 5 | Out-Null
+            Write-Ok "OpenViking: http://localhost:1933"
+        } catch { Write-Fail "OpenViking: http://localhost:1933 未响应" }
     }
 }
 
 # ========== 主流程 ==========
-Write-Header "mem0 记忆系统一键安装"
-Install-Mem0
+Write-Header "OpenViking 记忆系统一键安装"
+Install-OpenViking
 Test-Install
 
 Write-Header "安装完成"
 Write-Host "下一步:"
-Write-Host "  1. 在 Dashboard (http://localhost:3001) 创建 API Key"
-Write-Host "  2. 接入 IDE：运行 scripts\mem0-setup.ps1（一键配置 MCP + 规则文件 + 凭证并校验）"
+Write-Host "  1. 接入 IDE：运行 OpenViking 官方安装器"
+Write-Host "     macOS/Linux: curl -fsSL https://openviking.ai/install | bash"
+Write-Host "     Windows PowerShell: irm https://openviking.ai/install.ps1 | iex"
+Write-Host "     或按模板手动配置 MCP：docs/ide-config/ide-mcp-templates.md"
+Write-Host "  2. 配置 ~/.openviking/ovcli.conf（url / api_key / account，勿入库）"
 Write-Host ""
-Write-Host "详细文档: docs/quick-ref/mem0-manual.md"
+Write-Host "详细文档: docs/quick-ref/openviking-manual.md"

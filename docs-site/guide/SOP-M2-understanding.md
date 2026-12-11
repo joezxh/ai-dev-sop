@@ -3,7 +3,7 @@
 > **版本**: v2.0
 > **适用阶段**: 开发流程 M2 - 项目理解
 > **目标读者**: 开发者
-> **记忆检索**: 统一使用 **mem0 MCP**（`search_memories` / `get_memories`），代码分析
+> **记忆检索**: 统一使用 **OpenViking MCP**（`search` / `find` / `read`），代码分析
 > 使用 IDE 原生能力（语义导航 / 文本搜索）。
 
 ---
@@ -18,9 +18,9 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                 mem0 记忆 + IDE 代码分析                            │
+│              OpenViking 记忆 + IDE 代码分析                        │
 ├───────────────────────────┬─────────────────────────────────────┤
-│   mem0 (团队记忆)          │     IDE 原生代码分析                  │
+│  OpenViking (团队记忆)     │     IDE 原生代码分析                  │
 ├───────────────────────────┼─────────────────────────────────────┤
 │  ✓ 架构决策               │  ✓ 项目结构                          │
 │  ✓ 技术选型               │  ✓ 类图/调用关系（语义导航）          │
@@ -29,7 +29,7 @@
 └───────────────────────────┴─────────────────────────────────────┘
 
 推荐流程:
-1. 先查 mem0 记忆 → 理解团队约定（search_memories）
+1. 先查 OpenViking 记忆 → 理解团队约定（search / find）
 2. 再用 IDE 分析   → 理解代码实现（LSP / 文本搜索）
 ```
 
@@ -39,18 +39,18 @@
 
 ### 2.1 加载团队记忆
 
-**目标**: 了解项目的背景、架构决策和团队约定。会话开始时 mem0 记忆由 Agent
-按 `CODEBUDDY.md` 约定自动拉取（`get_memories(project_id=...)`），也可主动检索：
+**目标**: 了解项目的背景、架构决策和团队约定。会话开始时 OpenViking 插件按
+`CODEBUDDY.md` 约定自动召回相关记忆（L0→L1→L2 分层），也可主动检索：
 
 ```bash
 # 1. 搜索架构相关记忆
-search_memories(query="项目架构 技术栈", top_k=5)
+search("项目架构 技术栈")
 
 # 2. 搜索技术决策
-search_memories(query="ADR 技术选型", top_k=5)
+search("ADR 技术选型")
 
-# 3. 全量加载项目共享池
-get_memories(api_key=..., git_remote="<配置中的 git_remote>")
+# 3. 浏览项目记忆池
+find("viking://resources/projects/<project>/")
 ```
 
 **示例问题**:
@@ -81,14 +81,14 @@ search_code --query "class UserService" --scope "**/*.java"
 问: "这个项目的整体架构是什么样的？使用了哪些核心技术栈？"
 
 AI 自动调用:
-1. search_memories "项目架构 技术栈"
+1. search "项目架构 技术栈"
    → 查找团队记忆中的架构文档
 2. IDE 语义导航（documentSymbol / workspaceSymbol）
    → 获取代码层面的架构分析
 3. 文本搜索（search_code）
    → 定位关键实现
 
-输出: 综合 mem0 团队记忆 + IDE 代码分析的结构化回答
+输出: 综合 OpenViking 团队记忆 + IDE 代码分析的结构化回答
 ```
 
 ---
@@ -101,7 +101,7 @@ AI 自动调用:
 
 ```bash
 # 1. 搜索团队记忆
-search_memories(query="用户认证 登录 OAuth", top_k=5)
+search("用户认证 登录 OAuth")
 
 # 2. 搜索代码符号（IDE 语义导航）
 workspaceSymbol(query="User")
@@ -116,14 +116,14 @@ incomingCalls(filePath="UserService.java", scope="login")
 问: "用户认证模块是怎么实现的？有哪些关键组件？"
 
 AI 自动调用:
-1. search_memories "用户认证 登录 OAuth"
+1. search "用户认证 登录 OAuth"
    → 查找团队记忆中的认证决策
 2. IDE 语义导航搜索 User 相关类
    → 定位认证相关实体
 3. LSP 调用层级追踪 login 调用链
 
 输出:
-- mem0: "2024-01 决定使用 JWT + Redis 实现认证"
+- OpenViking: "2024-01 决定使用 JWT + Redis 实现认证"
 - IDE: 类结构 + 调用关系
 ```
 
@@ -183,7 +183,7 @@ search_code --query "throw new.*Exception" --scope "**/*.java"
 search_code --query "分页" --scope "**/*.java"
 
 # 2. 搜索团队约定
-search_memories(query="分页 最佳实践", top_k=5)
+search("分页 最佳实践")
 
 # 3. 综合结果
 输出: 代码位置 + 团队约定的分页模式
@@ -247,7 +247,7 @@ incomingCalls(filePath="OrderRepository.java", scope="save")
 │                    项目理解流程                              │
 ├─────────────────────────────────────────────────────────────┤
 │                                                              │
-│  1. mem0 团队记忆（get_memories / search_memories）           │
+│  1. OpenViking 团队记忆（find / search）                        │
 │     ↓                                                        │
 │  2. IDE 语义导航获取架构概览                                  │
 │     ↓                                                        │
@@ -255,7 +255,7 @@ incomingCalls(filePath="OrderRepository.java", scope="save")
 │     ↓                                                        │
 │  4. LSP 调用层级追踪调用链路                                  │
 │     ↓                                                        │
-│  5. add_memory 补充记忆（mem0）                              │
+│  5. remember 补充记忆（OpenViking）                           │
 │                                                              │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -272,10 +272,10 @@ incomingCalls(filePath="OrderRepository.java", scope="save")
 
 ### 6.3 注意事项
 
-- **先团队后代码**: 先查 mem0 记忆理解团队约定，再用 IDE 分析代码实现
-- **上下文加载**: 会话开始时 `get_memories(project_id=...)` 一次性拉取项目共享池
-- **搜索范围**: 使用 `--scope` 参数或 `top_k` 限定范围，避免无关结果
-- **记录理解**: 发现新信息时及时 `add_memory` 写入 mem0（规则见 `CODEBUDDY.md`）
+- **先团队后代码**: 先查 OpenViking 记忆理解团队约定，再用 IDE 分析代码实现
+- **上下文加载**: 插件自动召回相关记忆；可用 `find("viking://resources/projects/<project>/")` 浏览记忆池全量
+- **搜索范围**: 用 `find` 的 `--uri` 限定目录范围，或收紧查询关键词，避免无关结果
+- **记录理解**: 发现新信息时及时 `remember` 写入 OpenViking（规则见 `CODEBUDDY.md`）
 
 ---
 
@@ -332,13 +332,13 @@ trace_path --target "UserService" --depth 3
 
 ```bash
 # 换关键词模糊检索（语义搜索对表述不敏感）
-search_memories(query="<模糊关键词>", top_k=10)
+search("<模糊关键词>")
 
-# 枚举实体，确认记忆归属
-list_entities()
+# 列目录确认记忆归属
+ls("viking://resources/projects/ai-dev-sop")
 
-# 检查项目共享池是否拉全
-get_memories(api_key=..., project_id="ai-dev-sop", limit=100)
+# 检查项目记忆池内容
+find("viking://resources/projects/ai-dev-sop")
 ```
 
 ---

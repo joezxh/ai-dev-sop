@@ -4,8 +4,8 @@
 > **适用阶段**: 开发流程 M4 - 知识沉淀
 > **目标读者**: 开发者
 > **变更说明**: 旧双轨沉淀（MemPalace 手动写入 × cbmem-team Console 归纳蒸馏）已移除，
-> 统一改为 **mem0** 沉淀：Agent 自动提交（MCP `add_memory`）+ Dashboard 人工浏览，
-> AI 归纳/蒸馏由 Agent 在会话内完成（结合 `infer=True` 事实抽取）。
+> 旧自托管记忆方案亦已于 2026-12 迁移至 **OpenViking**：Agent 自动捕获（插件 hooks）+
+> 主动沉淀（MCP `remember` / `write`），Web Studio 人工浏览。
 
 ---
 
@@ -13,45 +13,46 @@
 
 ### 1.1 目标
 
-将开发过程中的知识结构化沉淀，写入 mem0 项目共享池供团队复用。
+将开发过程中的知识结构化沉淀，写入 OpenViking 项目记忆池供团队复用。
 
-### 1.2 mem0 沉淀模式
+### 1.2 OpenViking 沉淀模式
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                     mem0 知识沉淀                                  │
+│                     OpenViking 知识沉淀                          │
 ├───────────────────────────┬─────────────────────────────────────┤
-│   Agent 自动提交            │     Dashboard 人工管理               │
-│   (MCP add_memory)        │     (localhost:3001)                │
+│   Agent 沉淀               │     Web Studio 人工浏览              │
+│   (MCP remember / write)  │     (自托管 Web 界面)                │
 ├───────────────────────────┼─────────────────────────────────────┤
-│  ✓ 会话留痕（每轮 Q/A）     │  ✓ 浏览 / 检索 / 分组查看            │
-│  ✓ 决策与事实记录          │  ✓ Copilot 辅助归纳                  │
-│  ✓ 最佳实践 / 经验教训      │  ✓ 按 session_id / type 过滤         │
-│  ✓ infer=True 事实抽取      │  ✓ Webhooks 事件通知                 │
+│  ✓ 会话归档（插件自动捕获） │  ✓ 浏览 / 检索 / 分组查看            │
+│  ✓ 决策与事实记录          │  ✓ 按 type / topic 标签过滤          │
+│  ✓ 最佳实践 / 经验教训      │  ✓ 阅读记忆原文（read）              │
 └───────────────────────────┴─────────────────────────────────────┘
 ```
 
 ---
 
-## 2. 分类体系（metadata.type）
+## 2. 分类体系（目录 + 标签）
 
 ### 2.1 类型说明
 
-| type | 说明 | 内容类型 | 示例 |
+| 类型 | 说明 | 内容类型 | 示例 |
 |------|------|----------|------|
-| `fact` | 事实 | 技术决策、架构约束 | "我们使用 PostgreSQL 作为主数据库" |
-| `decision` | 决策 | ADR、方案取舍 | "选择 EntityGraph 而非 DTO 投影" |
-| `preference` | 偏好 | 代码风格、工具选择 | "团队偏好使用 Lombok 简化 POJO" |
-| `note` | 经验/发现 | 性能问题、Bug 根因、建议 | "发现 N+1 查询问题，使用 EntityGraph 解决" |
-| `conversation` | 会话留痕 | 每轮 Q/A 原文 | 见 `CODEBUDDY.md` §2.1 |
+| `type=decision` | 决策 | ADR、方案取舍 | "选择 EntityGraph 而非 DTO 投影" |
+| `type=lesson` | 经验/发现 | 性能问题、Bug 根因、建议 | "发现 N+1 查询问题，使用 EntityGraph 解决" |
+| `type=doc` | 文档/规范 | 编码规范、接口约定 | "API 错误处理规范" |
+| `type=minutes` | 会议纪要 | 评审会、回顾会结论 | "架构评审结论：采用 CQRS 读写分离" |
+| 个人记忆 | 事实/偏好 | 技术事实、团队偏好 | 由 `remember` 后台抽取沉淀，无需手动标注 |
+
+> 会话归档由 openviking-memory 插件在会话结束时自动提交，无需手动登记。
 
 ### 2.2 作用域约定
 
 | 维度 | 取值 | 示例 |
 |------|------|------|
-| 个人归属 | `user_id` | `admin@mem0.dev`（见 `.codebuddy/mem0.config.json` roster） |
-| 项目归属 | `project_id`（由 `git_remote` 解析） | `ai-dev-sop` |
-| 关联人物 | `metadata.people[]` | `["alice", "bob"]` |
+| 个人归属 | OpenViking 账号（User，个人记忆强隔离） | `~/.openviking/ovcli.conf` 中的本人 api_key |
+| 项目归属 | 项目记忆池（peer 由 git 仓库自动解析） | `viking://resources/projects/ai-dev-sop/` |
+| 关联人物 | `role=` / `topic=` 标签，或正文中自然提及 | `role=dev`、`topic=支付` |
 
 ---
 
@@ -68,7 +69,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                  会话归纳流程 (Agent + mem0)                  │
+│                  会话归纳流程 (Agent + OpenViking)              │
 ├─────────────────────────────────────────────────────────────┤
 │                                                              │
 │  1. 对 Agent 提供会议纪要 / 会话上下文                        │
@@ -77,10 +78,9 @@
 │     ↓                                                        │
 │  3. Agent 逐条组织为自然语言陈述                              │
 │     ↓                                                        │
-│  4. 逐条 add_memory(text=..., metadata.type=...)             │
-│     （或合并为一条 add_memory(infer=True) 让 mem0 抽取）       │
+│  4. 逐条 remember 提交（或合并为一条 remember 由后台抽取）     │
 │     ↓                                                        │
-│  5. search_memories 验证写入结果                              │
+│  5. search 验证写入结果                                       │
 │                                                              │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -88,11 +88,11 @@
 ### 3.3 归纳结果示例
 
 ```
-fact:      决定使用 DDD 架构模式；用户模块采用 CQRS 读写分离
-decision:  订单模块使用 Saga 模式处理分布式事务
-note:      当前单体架构难以支持高并发，需要提前规划微服务拆分
-preference: 团队倾向于使用注解式事务；偏好 Lombok 简化代码
-note(建议): 新模块建议直接从 DDD Template 创建；跨模块调用优先事件驱动
+decision:    决定使用 DDD 架构模式；用户模块采用 CQRS 读写分离
+decision:    订单模块使用 Saga 模式处理分布式事务
+lesson:      当前单体架构难以支持高并发，需要提前规划微服务拆分
+lesson(偏好): 团队倾向于使用注解式事务；偏好 Lombok 简化代码
+lesson(建议): 新模块建议直接从 DDD Template 创建；跨模块调用优先事件驱动
 ```
 
 ---
@@ -111,18 +111,18 @@ note(建议): 新模块建议直接从 DDD Template 创建；跨模块调用优�
 1. Agent 回顾解决过程（问题 → 原因 → 方案 → 验证）
    ↓
 2. 提炼为 3 类知识：
-   - knowledge_fragments → type=note
-   - decisions           → type=decision
-   - tech_debt           → type=note（正文标注"技术债务"）
+   - 知识碎片 → type=lesson
+   - 决策     → type=decision
+   - 技术债务 → type=lesson（正文标注"技术债务"）
    ↓
-3. 逐条 add_memory（含上下文与建议）
+3. 逐条 remember 提交（含上下文与建议）
    ↓
-4. search_memories 验证
+4. search 验证
 ```
 
 ### 4.3 蒸馏结果示例
 
-**知识碎片（type=note）**：
+**知识碎片（type=lesson）**：
 ```
 使用 @EntityGraph 注解可以解决 N+1 查询问题，配合 @QueryHints 实现加载超时控制。
 来源: OrderService 优化过程
@@ -134,7 +134,7 @@ note(建议): 新模块建议直接从 DDD Template 创建；跨模块调用优�
 适合复杂聚合根场景。上下文: 用户模块订单查询优化。
 ```
 
-**技术债务（type=note）**：
+**技术债务（type=lesson）**：
 ```
 [技术债务] 历史代码未使用批量操作：早期实现存在 for 循环内单条查询，影响中等。
 建议重构为 MyBatis-Plus batch 操作。
@@ -147,40 +147,42 @@ note(建议): 新模块建议直接从 DDD Template 创建；跨模块调用优�
 ### 5.1 添加架构决策
 
 ```bash
-add_memory(
-  text="ADR-001: 选择 PostgreSQL 作为主数据库。原因: 1. 支持 JSONB 类型，适合灵活 schema;
-        2. pgvector 支持向量存储; 3. 团队熟悉度高。决策日期: 2024-01-15，决策者: 技术委员会",
-  api_key="<from config>", git_remote="<from config>",
-  user_id="admin@mem0.dev", project_id="ai-dev-sop",
-  metadata={"type":"decision", "people":["技术委员会"], "created_at":"<ISO8601>"}
-)
+remember(messages=[{
+  "role": "user",
+  "content": "ADR-001: 选择 PostgreSQL 作为主数据库。原因: 1. 支持 JSONB 类型，适合灵活 schema;
+              2. pgvector 支持向量存储; 3. 团队熟悉度高。决策日期: 2024-01-15，决策者: 技术委员会"
+}])
 ```
 
 ### 5.2 添加最佳实践
 
 ```bash
-add_memory(
-  text="API 错误处理规范: 1. 使用统一的 ErrorResponse 结构; 2. HTTP 状态码遵循语义
-        (4xx 客户端错误 / 5xx 服务端错误); 3. 错误消息对用户友好，内部日志记录详细堆栈;
-        4. 敏感信息脱敏处理",
-  metadata={"type":"note", "people":[], "created_at":"<ISO8601>"}
-)
+remember(messages=[{
+  "role": "user",
+  "content": "API 错误处理规范: 1. 使用统一的 ErrorResponse 结构; 2. HTTP 状态码遵循语义
+              (4xx 客户端错误 / 5xx 服务端错误); 3. 错误消息对用户友好，内部日志记录详细堆栈;
+              4. 敏感信息脱敏处理"
+}])
 ```
 
 ### 5.3 添加经验教训
 
 ```bash
-add_memory(
-  text="支付模块优化经验: 使用 Redis 分布式锁解决并发重复支付; 幂等键设计 orderId+timestamp;
-        补偿机制为定时任务扫描超时订单; 幂等性通过唯一索引保证",
-  metadata={"type":"note", "people":["支付模块负责人"], "created_at":"<ISO8601>"}
-)
+remember(messages=[{
+  "role": "user",
+  "content": "支付模块优化经验: 使用 Redis 分布式锁解决并发重复支付; 幂等键设计 orderId+timestamp;
+              补偿机制为定时任务扫描超时订单; 幂等性通过唯一索引保证"
+}])
 ```
+
+> 需要落成正式团队文档（ADR / 规范全文）时，用 `write(uri=..., content=...)`
+> 写入项目记忆池对应目录（如 `viking://resources/projects/<project>/tech/`）。
 
 ### 5.4 标签
 
-mem0 无独立标签操作，主题标签写入 `metadata`（如 `"topic": ["支付","Redis"]`），
-或在正文中自然提及，由语义检索覆盖。
+OpenViking 标签为一等公民（小写 `k=v`，检索时 AND 过滤）：写文件时用
+`ov write ... --tags "project=<project>,type=decision,topic=支付"` 标注；
+`search` / `find` 可用 `tags` 参数过滤。`remember` 提交的记忆由后台抽取自动归类。
 
 ---
 
@@ -190,9 +192,9 @@ mem0 无独立标签操作，主题标签写入 `metadata`（如 `"topic": ["支
 
 | 内容类型 | 是否沉淀 | 说明 |
 |----------|----------|------|
-| 架构评审结论 | ✅ type=decision/fact | 归纳决策和共识 |
-| Bug 根因分析 | ✅ type=note | 根因 + 修复方案 |
-| 性能优化经验 | ✅ type=note | 方案 + 数据 |
+| 架构评审结论 | ✅ type=decision | 归纳决策与共识 |
+| Bug 根因分析 | ✅ type=lesson | 根因 + 修复方案 |
+| 性能优化经验 | ✅ type=lesson | 方案 + 数据 |
 | 日常开发琐事 | ❌ | 不够 durable，不要入库 |
 
 ### 6.2 提交流程
@@ -202,9 +204,9 @@ mem0 无独立标签操作，主题标签写入 `metadata`（如 `"topic": ["支
    ↓
 2. 组织为自然语言陈述
    ↓
-3. add_memory 提交（mem0 按内容哈希去重，重复提交安全）
+3. remember 提交（后台抽取决定创建或更新，重复提交安全）
    ↓
-4. search_memories 验证写入结果
+4. search 验证写入结果
 ```
 
 ---
@@ -224,20 +226,20 @@ mem0 无独立标签操作，主题标签写入 `metadata`（如 `"topic": ["支
 
 - 过于显而易见的常识
 - 无法验证的猜测
-- 与已有记忆重复的内容（先 `search_memories` 查重）
+- 与已有记忆重复的内容（先 `search` 查重）
 - 缺乏上下文的孤立信息
 
 ### 7.3 知识更新
 
 ```bash
-# 1. 找到旧记忆的 memory_id
-search_memories(query="<旧记忆关键词>")
+# 1. 定位旧记忆
+search(query="<旧记忆关键词>")
 
-# 2. 更新内容
-update_memory(memory_id="xxx", text="更新后的内容...")
+# 2. 更新内容：
+#    - 事实/决策/经验 → remember 重新提交（后台抽取决定创建或更新）
+#    - 自建文档/规范   → write(uri=..., mode="replace") 覆盖旧文件
 
-# 3. 新事实替代旧事实也可直接写入新记忆：
-#    mem0 的 Dream 机制（Supersede/Merge）会自动淘汰过时记忆、合并重复项
+# 3. 新事实替代旧事实：remember 提交后，旧记忆在检索中逐渐沉底
 ```
 
 ---
@@ -248,21 +250,21 @@ update_memory(memory_id="xxx", text="更新后的内容...")
 
 | 检查项 | 验证方式 |
 |--------|----------|
-| 类型正确 | `metadata.type` 与内容匹配 |
+| 标签/目录正确 | type 标签与内容匹配、落在正确目录 |
 | 内容完整 | 包含必要的上下文 |
 | 可操作性 | 他人看后知道如何行动 |
 
 ### 8.2 流程验证
 
 ```bash
-# 查看写入结果
-get_memories(api_key=..., project_id="ai-dev-sop")
+# 查看项目记忆池写入结果
+ls(uri="viking://resources/projects/<project>", recursive=true)
 
 # 搜索验证
-search_memories(query="API 错误处理", top_k=5)
+search(query="API 错误处理")
 
-# Dashboard 人工复核
-# http://localhost:3001 → Memories → 按 type 过滤
+# Web Studio 人工复核
+# 打开自托管 Web Studio，按目录 / type 标签过滤
 ```
 
 ---
@@ -279,18 +281,19 @@ search_memories(query="API 错误处理", top_k=5)
 ### 9.2 检索不到刚写入的记忆
 
 ```
-原因: 作用域不一致（user_id / project_id / api_key 不匹配）
-解决: 统一使用 .codebuddy/mem0.config.json 中的凭证与 project_id
+原因: ACL 无权限 / peer 绑定错误 / 账号不一致
+解决: 确认 ~/.openviking/ovcli.conf 的 url/api_key 正确，
+     且项目 .openviking/config.json 的 peer id 绑定无误
 ```
 
 ### 9.3 重复提交
 
 ```
-解决: mem0 按内容哈希去重，重复提交不会产生重复内容；
-     Dream(Merge) 会在后台合并语义重复的记忆
+解决: remember 的后台抽取会决定创建或更新，重复提交不会产生重复内容；
+     写入前先 search 查重，相关事实合并为一条记忆提交，避免逐句灌入
 ```
 
 ---
 
-*文档更新: 2026-09-18*
+*文档更新: 2026-12-11*
 *下一步: [SOP-M5: 团队协作](./SOP-M5-collaboration.md)*

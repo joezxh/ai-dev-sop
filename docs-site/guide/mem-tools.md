@@ -1,8 +1,8 @@
-# 记忆系统工具速查表（mem0）
+# 记忆系统工具速查表（OpenViking）
 
-> **版本**: v2.2
-> **最后更新**: 2026-09-19
-> **变更说明**: 恢复 Codebase 工具（轨道 B，Codebase Memory MCP）速查；收录《mem0 配置手册》（见 [mem0-manual.md](./mem0-manual.md)）。
+> **版本**: v2.3
+> **最后更新**: 2026-12-11
+> **变更说明**: 记忆系统迁移至 OpenViking（统一端口 1933，MCP 服务名 `openviking`）；收录《OpenViking 使用手册》（见 [openviking-manual.md](./openviking-manual.md)）。
 
 ---
 
@@ -10,77 +10,71 @@
 
 | 配置项 | 位置 | 内容 |
 |--------|------|------|
-| MCP 连接 | `~/.codebuddy/mcp.json` → `mem0-local` | `http://127.0.0.1:8080/mcp`（streamable-http） |
-| 凭证与作用域 | `.codebuddy/mem0.config.json`（git-ignored） | `api_key` / `admin_user_id` / `project_id` / `git_remote` / `roster` |
-| 服务部署 | `deploy/mem0/docker-compose.yaml` | mem0-api（8888/8080）+ mem0-dashboard（3001） |
-| 项目 ID | 服务端解析 `git_remote` | `ai-dev-sop` |
-| 规则文件 | 根 `CODEBUDDY.md` | 自动拉取/提交的行为约定 |
+| MCP 连接 | `~/.codebuddy/mcp.json` → `openviking` | `http://127.0.0.1:1933/mcp`（Streamable HTTP） |
+| 客户端凭证 | `~/.openviking/ovcli.conf`（用户级，不入库） | `url` / `api_key` / 可选 `account` / `user` |
+| 项目绑定 | 仓库根 `.openviking/config.json`（入库） | `{"version":1,"peer":{"id":"<project>"}}`，仅 peer id |
+| 服务部署 | OpenViking 子模块 `docker compose` | 统一端口 1933（API / MCP / Web Studio） |
+| 项目记忆池 | `viking://resources/projects/<project>/` | 由 git 仓库派生 peer，团队共享，按 ACL 过滤 |
+| 管理入口 | OpenViking Web Studio（`http://localhost:1933`）或 `ov` CLI | 浏览记忆/会话归档 |
 
-完整接入手册见 [mem0-manual.md](./mem0-manual.md)。
+完整接入手册见 [openviking-manual.md](./openviking-manual.md)。
 
 ---
 
-## 2. MCP 工具速查（mem0-local）
+## 2. MCP 工具速查（openviking）
 
 ### 2.1 读取工具
 
 | 工具 | 关键参数 | 说明 | 示例 |
 |------|----------|------|------|
-| `get_memories` | `api_key`, `git_remote`/`project_id`, `limit` | 拉取项目共享池（跨用户） | `get_memories(api_key, project_id="ai-dev-sop")` |
-| `search_memories` | `query`, `api_key`, `top_k`, `project_id` | 语义搜索 | `search_memories("支付网关决策", top_k=5)` |
-| `get_memory` | `memory_id` | 单条读取 | `get_memory("abc123")` |
-| `list_entities` | - | 枚举 user/agent/run 实体 | - |
-| `list_events` | 过滤+分页 | 记忆操作流水（审计） | - |
+| `search` | `query` | 语义检索（按 ACL 过滤，分层召回） | `search("支付网关决策")` |
+| `find` | `uri` / 查询 | 直接查询目录（如项目记忆池） | `find("viking://resources/projects/ai-dev-sop")` |
+| `read` | `uri`, `abstract` | 读取 L2 全文（`abstract=true` 仅摘要） | `read("viking://resources/.../x.md")` |
+| `ls` | `uri`, `tags` | 列目录（支持标签过滤） | `ls("viking://resources/projects/ai-dev-sop")` |
+| `session_history` | - | 回看历史会话归档 | - |
+| `grep` / `tree` | - | 精确检索 / 目录树 | - |
 
 ### 2.2 写入工具
 
 | 工具 | 关键参数 | 说明 |
 |------|----------|------|
-| `add_memory` | `text`, `api_key`, `git_remote`, `user_id`, `infer`, `metadata` | 存储记忆（`infer=False` 原文留痕；`True` LLM 抽取） |
-| `update_memory` | `memory_id`, `text` | 覆写单条记忆 |
+| `remember` | `content`, `tags` | 保存持久事实/决策/偏好为记忆 |
+| `write` | `uri`, `content`, `tags` | 写入文档/规范/纪要类内容 |
+| `add_resource` | - | 资源目录管理辅助 |
 
-> **⚡ 转录直投通道（2026-09-19 起）**：会话留痕首选零 LLM 的
-> `scripts/mem0-transcript-poster.mjs`（IDE 落盘 JSONL → 纯脚本组装 → 直投 REST，
-> `metadata.source=transcript-poster`），由 `mem0-setup` 自动接线的 SessionStart hook
-> 触发；Agent 每轮 `add_memory` 为兜底通道（LLM 转录）。详见 mem0-manual §4.11。
+> **⚡ 会话留痕（OpenViking 插件原生 session 归档）**：插件自动捕获对话轮次，
+> 会话结束/压缩时自动提交归档（Markdown 可读可查），通过 `session_history` /
+> Web Studio 查阅；仓库内不再保留转录直投脚本。详见 openviking-manual §7。
 
-### 2.3 删除工具（谨慎）
-
-| 工具 | 说明 |
-|------|------|
-| `delete_memory` | 按 `memory_id` 删除单条（须用户明确要求） |
-| `delete_all_memories` | ⚠️ 范围清空，不可逆 |
-| `delete_entities` | 删除实体及其全部记忆 |
-
-### 2.4 metadata 约定
+### 2.3 标签约定
 
 ```json
 {
-  "type": "fact | decision | preference | note | conversation",
-  "people": ["<相关人>"],
-  "by": "<提交者>",
-  "session_id": "cb-<YYYYMMDD>-<6hex>",
-  "agent": "CodeBuddy",
-  "created_at": "<ISO8601>"
+  "project": "<project-id>",
+  "type": "decision | minutes | release | doc | lesson | api | deploy",
+  "role": "<角色>",
+  "topic": "<主题>"
 }
 ```
+
+> 通过 `remember` / `write` 的 `tags` 参数携带；`ls` 支持按 `--tags` 过滤。
 
 ---
 
 ## 3. 验证
 
 ```text
-1. docker compose -f deploy/mem0/docker-compose.yaml ps   # mem0-api healthy
-2. MCP 面板 mem0-local 状态绿色
-3. search_memories("冒烟测试") → 有返回
-4. Dashboard → Memories → 可见 type=conversation 会话流
+1. curl http://localhost:1933/health                       # OpenViking 探针
+2. MCP 面板 openviking 状态绿色
+3. search("冒烟测试") → 有返回
+4. Web Studio（http://localhost:1933）→ 可见项目记忆池与会话归档
 ```
 
 ---
 
 ## 4. Codebase 工具（Codebase Memory MCP，轨道 B）
 
-> 与 mem0（轨道 A，团队记忆）互补：本节工具来自 `codebase-memory-mcp`
+> 与 OpenViking（轨道 A，团队记忆）互补：本节工具来自 `codebase-memory-mcp`
 > （纯 C 代码智能引擎，AST 图谱 + Hybrid LSP），负责代码结构检索与分析。
 > 安装见 [ready.md §1.7](./ready.md)。
 

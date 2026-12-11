@@ -3,8 +3,8 @@
 > **版本**: v2.0
 > **适用阶段**: 开发流程 M4 - 知识沉淀
 > **目标读者**: 开发者
-> **沉淀方式**: **mem0** 沉淀——Agent 自动提交（MCP `add_memory`）+ Dashboard 人工浏览，
-> AI 归纳/蒸馏由 Agent 在会话内完成（结合 `infer=True` 事实抽取）。
+> **沉淀方式**: **OpenViking** 沉淀——Agent 自动提交（MCP `remember`/`write`）+ Web Studio 人工浏览，
+> AI 归纳/蒸馏由 Agent 在会话内完成（会话记录由插件自动归档）。
 
 ---
 
@@ -12,45 +12,48 @@
 
 ### 1.1 目标
 
-将开发过程中的知识结构化沉淀，写入 mem0 项目共享池供团队复用。
+将开发过程中的知识结构化沉淀，写入 OpenViking 项目记忆池
+`viking://resources/projects/<project>/` 供团队复用。
 
-### 1.2 mem0 沉淀模式
+### 1.2 OpenViking 沉淀模式
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                     mem0 知识沉淀                                  │
+│                   OpenViking 知识沉淀                            │
 ├───────────────────────────┬─────────────────────────────────────┤
-│   Agent 自动提交            │     Dashboard 人工管理               │
-│   (MCP add_memory)        │     (localhost:3001)                │
+│   Agent 自动提交            │     Web Studio 人工管理              │
+│   (MCP remember/write)    │     (localhost:1933)                │
 ├───────────────────────────┼─────────────────────────────────────┤
-│  ✓ 会话留痕（每轮 Q/A）     │  ✓ 浏览 / 检索 / 分组查看            │
-│  ✓ 决策与事实记录          │  ✓ Copilot 辅助归纳                  │
-│  ✓ 最佳实践 / 经验教训      │  ✓ 按 session_id / type 过滤         │
-│  ✓ infer=True 事实抽取      │  ✓ Webhooks 事件通知                 │
+│  ✓ 会话归档（插件自动）     │  ✓ 浏览 / 检索 / 标签过滤            │
+│  ✓ 决策与事实记录          │  ✓ `ov` CLI 读写                    │
+│  ✓ 最佳实践 / 经验教训      │  ✓ 按 ACL 权限过滤                   │
+│  ✓ 文档类内容 write 落树    │  ✓ 记忆树目录化管理                   │
 └───────────────────────────┴─────────────────────────────────────┘
 ```
 
 ---
 
-## 2. 分类体系（metadata.type）
+## 2. 分类体系（tags.type）
 
 ### 2.1 类型说明
 
-| type | 说明 | 内容类型 | 示例 |
+| type 标签 | 说明 | 内容类型 | 示例 |
 |------|------|----------|------|
-| `fact` | 事实 | 技术决策、架构约束 | "我们使用 PostgreSQL 作为主数据库" |
 | `decision` | 决策 | ADR、方案取舍 | "选择 EntityGraph 而非 DTO 投影" |
-| `preference` | 偏好 | 代码风格、工具选择 | "团队偏好使用 Lombok 简化 POJO" |
-| `note` | 经验/发现 | 性能问题、Bug 根因、建议 | "发现 N+1 查询问题，使用 EntityGraph 解决" |
-| `conversation` | 会话留痕 | 每轮 Q/A 原文 | 见 `CODEBUDDY.md` §2.1 |
+| `doc` | 事实/规范 | 技术决策、架构约束、接口文档 | "我们使用 PostgreSQL 作为主数据库" |
+| `lesson` | 经验/发现 | 性能问题、Bug 根因、建议 | "发现 N+1 查询问题，使用 EntityGraph 解决" |
+| `minutes` | 会议纪要 | 架构评审 / 回顾结论 | Sprint 回顾关键结论 |
+
+> 偏好与个人事实用 `remember` 直接写入记忆池（语义检索覆盖，不强制 type）；
+> 会话留痕由插件自动归档，无需手动逐轮提交。
 
 ### 2.2 作用域约定
 
 | 维度 | 取值 | 示例 |
 |------|------|------|
-| 个人归属 | `user_id` | `admin@mem0.dev`（见 `.codebuddy/mem0.config.json` roster） |
-| 项目归属 | `project_id`（由 `git_remote` 解析） | `ai-dev-sop` |
-| 关联人物 | `metadata.people[]` | `["alice", "bob"]` |
+| 个人归属 | 账号（`~/.openviking/ovcli.conf`） | 按账号 ACL 权限过滤 |
+| 项目归属 | peer（git 仓库派生） | `ai-dev-sop` → `viking://resources/projects/ai-dev-sop/` |
+| 关联主题 | `tags`（project / type / topic / role） | `{"project":"ai-dev-sop","type":"decision","topic":"支付"}` |
 
 ---
 
@@ -67,7 +70,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                  会话归纳流程 (Agent + mem0)                  │
+│                  会话归纳流程 (Agent + OpenViking)               │
 ├─────────────────────────────────────────────────────────────┤
 │                                                              │
 │  1. 对 Agent 提供会议纪要 / 会话上下文                        │
@@ -76,10 +79,10 @@
 │     ↓                                                        │
 │  3. Agent 逐条组织为自然语言陈述                              │
 │     ↓                                                        │
-│  4. 逐条 add_memory(text=..., metadata.type=...)             │
-│     （或合并为一条 add_memory(infer=True) 让 mem0 抽取）       │
+│  4. 逐条 remember(content=..., tags={...}) 提交               │
+│     （文档/纪要类内容用 write 写入目录树）                     │
 │     ↓                                                        │
-│  5. search_memories 验证写入结果                              │
+│  5. search 验证写入结果                                       │
 │                                                              │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -114,9 +117,9 @@ note(建议): 新模块建议直接从 DDD Template 创建；跨模块调用优�
    - decisions           → type=decision
    - tech_debt           → type=note（正文标注"技术债务"）
    ↓
-3. 逐条 add_memory（含上下文与建议）
+3. 逐条 remember（含上下文与建议，tags.type=lesson/decision）
    ↓
-4. search_memories 验证
+4. search 验证
 ```
 
 ### 4.3 蒸馏结果示例
@@ -146,40 +149,39 @@ note(建议): 新模块建议直接从 DDD Template 创建；跨模块调用优�
 ### 5.1 添加架构决策
 
 ```bash
-add_memory(
-  text="ADR-001: 选择 PostgreSQL 作为主数据库。原因: 1. 支持 JSONB 类型，适合灵活 schema;
+remember(
+  content="ADR-001: 选择 PostgreSQL 作为主数据库。原因: 1. 支持 JSONB 类型，适合灵活 schema;
         2. pgvector 支持向量存储; 3. 团队熟悉度高。决策日期: 2024-01-15，决策者: 技术委员会",
-  api_key="<from config>", git_remote="<from config>",
-  user_id="admin@mem0.dev", project_id="ai-dev-sop",
-  metadata={"type":"decision", "people":["技术委员会"], "created_at":"<ISO8601>"}
+  tags={"project":"ai-dev-sop", "type":"decision"}
 )
 ```
 
 ### 5.2 添加最佳实践
 
 ```bash
-add_memory(
-  text="API 错误处理规范: 1. 使用统一的 ErrorResponse 结构; 2. HTTP 状态码遵循语义
+remember(
+  content="API 错误处理规范: 1. 使用统一的 ErrorResponse 结构; 2. HTTP 状态码遵循语义
         (4xx 客户端错误 / 5xx 服务端错误); 3. 错误消息对用户友好，内部日志记录详细堆栈;
         4. 敏感信息脱敏处理",
-  metadata={"type":"note", "people":[], "created_at":"<ISO8601>"}
+  tags={"project":"ai-dev-sop", "type":"doc"}
 )
 ```
 
 ### 5.3 添加经验教训
 
 ```bash
-add_memory(
-  text="支付模块优化经验: 使用 Redis 分布式锁解决并发重复支付; 幂等键设计 orderId+timestamp;
+remember(
+  content="支付模块优化经验: 使用 Redis 分布式锁解决并发重复支付; 幂等键设计 orderId+timestamp;
         补偿机制为定时任务扫描超时订单; 幂等性通过唯一索引保证",
-  metadata={"type":"note", "people":["支付模块负责人"], "created_at":"<ISO8601>"}
+  tags={"project":"ai-dev-sop", "type":"lesson"}
 )
 ```
 
 ### 5.4 标签
 
-mem0 无独立标签操作，主题标签写入 `metadata`（如 `"topic": ["支付","Redis"]`），
-或在正文中自然提及，由语义检索覆盖。
+OpenViking 支持标签：通过 `remember` / `write` 的 `tags` 参数携带
+（如 `{"project":"ai-dev-sop","type":"doc","topic":"支付"}`），
+文件命名规范见 `OpenViking 使用手册` §5.3；`ls` 支持按标签过滤。
 
 ---
 
@@ -189,9 +191,9 @@ mem0 无独立标签操作，主题标签写入 `metadata`（如 `"topic": ["支
 
 | 内容类型 | 是否沉淀 | 说明 |
 |----------|----------|------|
-| 架构评审结论 | ✅ type=decision/fact | 归纳决策和共识 |
-| Bug 根因分析 | ✅ type=note | 根因 + 修复方案 |
-| 性能优化经验 | ✅ type=note | 方案 + 数据 |
+| 架构评审结论 | ✅ type=decision/doc | 归纳决策和共识 |
+| Bug 根因分析 | ✅ type=lesson | 根因 + 修复方案 |
+| 性能优化经验 | ✅ type=lesson | 方案 + 数据 |
 | 日常开发琐事 | ❌ | 不够 durable，不要入库 |
 
 ### 6.2 提交流程
@@ -201,9 +203,9 @@ mem0 无独立标签操作，主题标签写入 `metadata`（如 `"topic": ["支
    ↓
 2. 组织为自然语言陈述
    ↓
-3. add_memory 提交（mem0 按内容哈希去重，重复提交安全）
+3. remember 提交（OpenViking 按内容去重，重复提交安全）
    ↓
-4. search_memories 验证写入结果
+4. search 验证写入结果
 ```
 
 ---
@@ -223,20 +225,21 @@ mem0 无独立标签操作，主题标签写入 `metadata`（如 `"topic": ["支
 
 - 过于显而易见的常识
 - 无法验证的猜测
-- 与已有记忆重复的内容（先 `search_memories` 查重）
+- 与已有记忆重复的内容（先 `search` 查重）
 - 缺乏上下文的孤立信息
 
 ### 7.3 知识更新
 
 ```bash
-# 1. 找到旧记忆的 memory_id
-search_memories(query="<旧记忆关键词>")
+# 1. 找到旧记忆
+search("<旧记忆关键词>")
 
-# 2. 更新内容
-update_memory(memory_id="xxx", text="更新后的内容...")
+# 2. 读取全文确认
+read("viking://resources/projects/<project>/tech/<file>.md")
 
-# 3. 新事实替代旧事实也可直接写入新记忆：
-#    mem0 的 Dream 机制（Supersede/Merge）会自动淘汰过时记忆、合并重复项
+# 3. write 覆写更新后的内容（同一 URI 即原地更新）
+write("viking://resources/projects/<project>/tech/<file>.md",
+      content="更新后的内容...", tags={"project":"ai-dev-sop", "type":"decision"})
 ```
 
 ---
@@ -247,7 +250,7 @@ update_memory(memory_id="xxx", text="更新后的内容...")
 
 | 检查项 | 验证方式 |
 |--------|----------|
-| 类型正确 | `metadata.type` 与内容匹配 |
+| 类型正确 | `tags.type` 与内容匹配 |
 | 内容完整 | 包含必要的上下文 |
 | 可操作性 | 他人看后知道如何行动 |
 
@@ -255,13 +258,13 @@ update_memory(memory_id="xxx", text="更新后的内容...")
 
 ```bash
 # 查看写入结果
-get_memories(api_key=..., project_id="ai-dev-sop")
+find("viking://resources/projects/ai-dev-sop")
 
 # 搜索验证
-search_memories(query="API 错误处理", top_k=5)
+search("API 错误处理")
 
-# Dashboard 人工复核
-# http://localhost:3001 → Memories → 按 type 过滤
+# Web Studio 人工复核
+# http://localhost:1933 → 记忆树 → 按标签过滤
 ```
 
 ---
@@ -278,15 +281,15 @@ search_memories(query="API 错误处理", top_k=5)
 ### 9.2 检索不到刚写入的记忆
 
 ```
-原因: 作用域不一致（user_id / project_id / api_key 不匹配）
-解决: 统一使用 .codebuddy/mem0.config.json 中的凭证与 project_id
+原因: 作用域不一致（账号 / peer / 目录权限不匹配）
+解决: 统一使用 ~/.openviking/ovcli.conf 凭证与 .openviking/config.json 中的 peer id
 ```
 
 ### 9.3 重复提交
 
 ```
-解决: mem0 按内容哈希去重，重复提交不会产生重复内容；
-     Dream(Merge) 会在后台合并语义重复的记忆
+解决: OpenViking 按内容去重，重复提交不会产生重复内容；
+     语义重复的记忆建议定期用 search 查重后以 write 覆写合并
 ```
 
 ---

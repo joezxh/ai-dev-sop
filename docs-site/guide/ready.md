@@ -55,13 +55,13 @@ AI开发原则： AI-First </span>
 ```
 
 
-## 1. 记忆体安装（mem0）
+## 1. 记忆体安装（OpenViking）
 
-<span style="color: #d32f2f; font-size: 1em; font-weight: 700;">强烈建议安装记忆，这样不同的 AI Coding 工具的记忆可以共享，善用 mem0 的项目共享池与团队协作功能。</span>
+<span style="color: #d32f2f; font-size: 1em; font-weight: 700;">强烈建议安装记忆，这样不同的 AI Coding 工具的记忆可以共享，善用 OpenViking 的项目记忆池与团队协作功能。</span>
 
-mem0 提供向量记忆（PostgreSQL + pgvector）与图记忆（Neo4j），通过 MCP 协议
-（`http://127.0.0.1:8080/mcp`）接入 CodeBuddy / Qoder / Cursor 等全部 AI IDE，
-Dashboard（`http://localhost:3001`）负责管理与回放。
+OpenViking 是面向 AI Agent 的上下文数据库（viking:// 记忆树 + 分层检索 + 会话归档），
+通过 MCP 协议（`http://127.0.0.1:1933/mcp`）接入 CodeBuddy / Qoder / Cursor 等全部 AI IDE，
+Web Studio（`http://localhost:1933`）负责管理与浏览。
 
 ### 1.1 一键安装（推荐）
 
@@ -76,68 +76,45 @@ Dashboard（`http://localhost:3001`）负责管理与回放。
 ### 1.2 手动部署
 
 ```bash
-cd deploy/mem0
-# 首次部署先准备 .env（POSTGRES_PASSWORD / NEO4J_PASSWORD / JWT_SECRET 等）
-docker compose up -d
+git submodule update --init --recursive OpenViking   # 首次需初始化子模块
+cd OpenViking
+docker compose up -d                                  # 默认端口 1933
 
 # 验证
-curl -s http://localhost:8888/docs > /dev/null && echo "API OK"
-curl -s http://localhost:3001 > /dev/null && echo "Dashboard OK"
+curl -s http://localhost:1933/health > /dev/null && echo "OpenViking OK"
 ```
 
-### 1.3 API Key 与项目凭证
+### 1.3 凭证与项目绑定
 
 ```text
-1. Dashboard (http://localhost:3001) 登录 → Settings → API Keys → Create API Key
-2. 密钥仅创建时完整可见（格式 m0-...），立即保存
-3. CodeBuddy 用户写入项目级 .codebuddy/mem0.config.json（git-ignored）：
-   api_key / admin_user_id / project_id / git_remote / roster
-4. 其他 IDE 通过环境变量 MEM0_API_KEY 或 mcp.json headers 传入
+1. 客户端凭证 ~/.openviking/ovcli.conf（用户级，不入库）：
+   url（如 http://127.0.0.1:1933）/ api_key / 可选 account
+2. 仓库根 .openviking/config.json（入库，仅 peer id，不含密钥）：
+   {"version":1,"peer":{"id":"<project>"}}
+3. 记忆默认归档到项目记忆池 viking://resources/projects/<project>/
+   （peer 由 git 仓库派生，同项目成员共享；检索按 ACL 权限过滤）
 ```
 
 ### 1.4 IDE 接入
 
-> ⚡ **推荐：一键配置**（`scripts/mem0-setup.ps1` / `mem0-setup.sh`）
-> 下面的手工 MCP 配置、规则文件、凭证文件、端到端校验，均可由一条命令自动完成，
-> 服务名自动约定为 `mem0`（环境只用 URL 区分本地/远程）。手工配置保留用于理解原理与特殊场景。
-
-```powershell
-# Windows（PowerShell）
-cd <仓库根目录>
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\mem0-setup.ps1
-```
+> ⚡ **推荐：官方安装器**（自动安装 `openviking-memory` 插件、写入 `~/.openviking/ovcli.conf`，
+> 含自动召回与会话归档；可重复执行以升级）。手工 MCP 配置保留用于理解原理与特殊场景。
 
 ```bash
-# macOS / Linux / WSL
-cd <仓库根目录>
-bash scripts/mem0-setup.sh
+# macOS / Linux
+curl -fsSL https://openviking.ai/install | bash
 ```
 
-**常用参数**：
+```powershell
+# Windows PowerShell (Beta)
+irm https://openviking.ai/install.ps1 | iex
+```
 
-| 作用 | PowerShell | bash | 说明 |
-|------|-----------|------|------|
-| 指定 IDE | `-Ide codebuddy,cursor,qoder,codex,claude` | `-i ...` | 缺省自动探测已安装 IDE |
-| MCP 端点 | `-Url http://host:8080/mcp` | `-u ...` | 本地/远程只用 URL 区分 |
-| REST 地址 | `-RestUrl http://host:8888` | `-s ...` | 校验用；缺省由 MCP URL 换端口 8888 |
-| API 密钥 | `-ApiKey m0sk_xxx` | `-k m0sk_xxx` | 缺省读 `MEM0_API_KEY`，再缺省交互粘贴 |
-| 目标仓库 | `-Repo <path>` | `-r <path>` | 缺省当前目录 |
-| 预演 | `-DryRun` | `-n` | 只打印将写入的内容，不落盘 |
+安装器支持选择 Claude Code / CodeBuddy / Cursor / Codex / Trae 等；MCP 服务名统一为
+`openviking`（端点 `http://127.0.0.1:1933/mcp`，凭证读 `ovcli.conf`）。配完重启 IDE 即生效。
 
-**脚本做了什么（对应手工 5 步）**：
-1. 探测并**合并写**各 IDE 的 MCP 配置（保留已有其他 MCP 服务，含 `transport: streamable-http`）
-2. 按 IDE 写规则文件（`CODEBUDDY.md` / `.cursor/rules/mem0.mdc` / `.qoder/rules/mem0.md` / `AGENTS.md` / `CLAUDE.md`），标记区间幂等更新
-3. 生成凭证文件 `<repo>/.mem0/mem0.config.json`（自动取 `git remote get-url origin` 得 `git_remote`/`project_id`）
-4. **端到端校验**：MCP 端点存活（GET `/mcp` 返回 406 即正常）→ REST 密钥写读往返 → 测试记忆自动清理
-5. 输出逐项 ✓/✗ 报告与失败修复指引
-
-**校验输出解读**：`HTTP 406` = 端点正常；`REST 写入/查回成功` = 密钥与链路闭环；`401` = 密钥无效需重建；`无法连接 8888` = 用 `-RestUrl` 指定实际 REST 地址。配完重启 IDE 即生效。
-
-> ⚡ 一键安装同时会**自动接线转录直投 hook**（仅 codebuddy）：复制
-> `mem0-transcript-poster.mjs` 到 `~/.codebuddy/hooks/` 并合并 `settings.json` 的
-> `SessionStart`——会话结束后 IDE 落盘的转录 JSONL 会被纯脚本零 LLM 逐字入库
-> （`metadata.source=transcript-poster`，Dashboard 详情显示绿色徽标）。详见
-> `scripts/README-mem0-poster.md` 与 mem0-manual §4.11。
+> 📌 `scripts/install-all.sh` / `install-all.ps1` 为 OpenViking 服务安装脚本（启动 :1933 服务）；
+> IDE 插件接入请走上方官方安装器。
 
 ---
 
@@ -146,38 +123,41 @@ bash scripts/mem0-setup.sh
 ```json
 {
   "mcpServers": {
-    "mem0-local": {
+    "openviking": {
       "type": "http",
-      "url": "http://127.0.0.1:8080/mcp",
-      "headers": { "Authorization": "Bearer m0-你的密钥" }
+      "url": "http://127.0.0.1:1933/mcp"
     }
   }
 }
 ```
 
+> 需要鉴权头的 IDE 在 `headers` 中加 `"Authorization": "Bearer <你的api_key>"`
+> （api_key 取自 `~/.openviking/ovcli.conf`）。
+
 各 IDE 详细配置见 [ide-mcp-templates（仓库 docs/ide-config/）](https://github.com/joezxh/ai-dev-sop/blob/main/docs/ide-config/ide-mcp-templates.md)
-与 [mem0 AI 工具配置手册](https://github.com/joezxh/ai-dev-sop/blob/main/docs/quick-ref/mem0-manual.md)。
+与 [OpenViking 使用手册](/guide/openviking-manual)。
 
 ### 1.5 验证安装
 
 ```bash
-curl http://127.0.0.1:8080/mcp        # MCP 探针
-docker compose -f deploy/mem0/docker-compose.yaml ps   # 全部 healthy
-# IDE 中：让 Agent "记住我偏好 TypeScript" 后再 "我的偏好是什么？" 能正确读回
+curl http://localhost:1933/health        # OpenViking 探针
+docker compose -f OpenViking/docker-compose.yaml ps   # 全部 healthy
+# IDE 中：确认 `openviking` 服务已连接、工具列表非空；
+# 让 Agent "记住我偏好 TypeScript" 后再 "我的偏好是什么？" 能正确读回
 ```
 
 ### 1.6 常见问题
 
 | 现象 | 原因 | 解决 |
 |---|---|---|
-| 连接拒绝 | mem0-api 未启动 | `docker compose up -d`；确认 pgvector/Neo4j 容器 healthy |
-| 401 | Key 无效/未传 | 重新创建 Key；检查 Bearer 头 |
+| 连接拒绝 | OpenViking 服务未启动 | `cd OpenViking && docker compose up -d`；`docker compose ps` 确认容器状态 |
+| 401 | api_key 无效/未传 | 检查 `~/.openviking/ovcli.conf`；或重跑官方安装器 |
 | 工具列表空 | 客户端未重启 | 重启 IDE；确认 URL 以 `/mcp` 结尾 |
-| 检索为空 | Key/Project 不匹配 | 统一 `.codebuddy/mem0.config.json` 中的作用域配置 |
+| 检索为空 | ACL 权限/peer 绑定问题 | 确认账号对目标目录有 ACL 权限；检查 `.openviking/config.json` |
 
 ### 1.7 codebase-mem-mcp 安装（Codebase Memory MCP，代码结构智能）
 
-> 与 mem0 互补：mem0 负责**团队记忆**（事实/决策/会话流），
+> 与 OpenViking 互补：OpenViking 负责**团队记忆**（事实/决策/会话归档），
 > codebase-mem-mcp 负责**代码结构智能**（AST 图谱/语义检索/调用链）。
 > 两者可同时安装、同时使用。
 
@@ -423,32 +403,32 @@ docker run -i --rm ghcr.io/deusdata/codebase-memory-mcp:latest --version
 **MCP 安装**  
   必须安装：  
   - playwright
-  - mem0 MCP（见 §4.4）
+  - OpenViking MCP（见 §4.4）
 
 ### 4.2 Cursor
 **MCP 安装**    
   必须安装：  
   - playwright  
-  - mem0 MCP（见 §4.4）
+  - OpenViking MCP（见 §4.4）
 
 ### 4.3 CodeBuddy
 **MCP 安装**  
   必须安装：
   - playwright
-  - mem0 MCP（见 §4.4）
+  - OpenViking MCP（见 §4.4）
 
-### 4.4 MCP 配置（mem0）
+### 4.4 MCP 配置（OpenViking）
 
-**统一端点**: `http://127.0.0.1:8080/mcp`（自托管 mem0，先完成 §1 安装）
+**统一端点**: `http://127.0.0.1:1933/mcp`（自托管 OpenViking，先完成 §1 安装；
+凭证在 `~/.openviking/ovcli.conf`，服务名统一为 `openviking`）
 
 **Cursor**（`~/.cursor/mcp.json`）:
 ```json
 {
   "mcpServers": {
-    "mem0": {
+    "openviking": {
       "type": "http",
-      "url": "http://127.0.0.1:8080/mcp",
-      "headers": { "Authorization": "Bearer m0-你的密钥" }
+      "url": "http://127.0.0.1:1933/mcp"
     }
   }
 }
@@ -458,10 +438,9 @@ docker run -i --rm ghcr.io/deusdata/codebase-memory-mcp:latest --version
 ```json
 {
   "mcpServers": {
-    "mem0": {
+    "openviking": {
       "type": "http",
-      "url": "http://127.0.0.1:8080/mcp",
-      "headers": { "Authorization": "Bearer m0-你的密钥" }
+      "url": "http://127.0.0.1:1933/mcp"
     }
   }
 }
@@ -471,31 +450,32 @@ docker run -i --rm ghcr.io/deusdata/codebase-memory-mcp:latest --version
 ```json
 {
   "mcpServers": {
-    "mem0-local": {
+    "openviking": {
       "type": "http",
-      "url": "http://127.0.0.1:8080/mcp"
+      "url": "http://127.0.0.1:1933/mcp"
     }
   }
 }
 ```
-> CodeBuddy 下工具调用通过 `api_key` 参数鉴权（凭证读 `.codebuddy/mem0.config.json`）。
+> 需要鉴权头的客户端在 `headers` 中加 `"Authorization": "Bearer <你的api_key>"`（api_key 取自 `~/.openviking/ovcli.conf`）。
 
 **Codex**（`~/.codex/config.toml`）:
 ```toml
-[mcp_servers.mem0]
-url = "http://127.0.0.1:8080/mcp"
-bearer_token_env_var = "MEM0_API_KEY"
+[mcp_servers.openviking]
+url = "http://127.0.0.1:1933/mcp"
 ```
+> Codex 也可走插件（stdio MCP 代理 + 生命周期 hooks），见 `OpenViking/docs/en/agent-integrations/04-codex.md`。
 
-**云端替代**: 将 URL 换为 `https://mcp.mem0.ai/mcp`（OAuth 或 Bearer Key）。
+**托管服务（可选）**: OpenViking Managed Service（火山引擎 / BytePlus 控制台开通），
+官方安装器中选择 **OpenViking Managed Service** 并填入 api_key。
 
-**服务安装脚本**（仓库 `scripts/` 提供 `install-all.sh` / `install-all.ps1`，
-自动启动 mem0 服务；IDE 接入用 `mem0-setup.ps1` / `mem0-setup.sh`）。
+**服务安装脚本**（仓库 `scripts/install-all.sh` / `install-all.ps1`
+启动 OpenViking 服务，统一端口 1933；IDE 接入走官方安装器）。
 
 | Server | 传输 | 配置要点 | 用途 |
 |---|---|---|---|
-| `mem0-local` | Streamable HTTP | url | 自托管记忆，本机部署 |
-| `mem0`（云端） | Streamable HTTP + Bearer | url + headers | Mem0 Cloud，零部署 |
+| `openviking`（自托管） | Streamable HTTP | url | 本地部署（API/MCP/Web Studio 统一 :1933） |
+| `openviking`（托管） | Streamable HTTP + Bearer | url + headers | OpenViking Managed Service，零部署 |
 ## 5. 全文理解工程：  
 
 每个工程开始前，做一下全文理解工程，没有配置Mem记忆，则使用skill理解，后续调用。  
@@ -517,23 +497,23 @@ bearer_token_env_var = "MEM0_API_KEY"
 | STRUCTURE.md    | 结构   |
 | TESTING.md      | 测试   |
 
-### 5.2 mem0 记忆检索方式
+### 5.2 OpenViking 记忆检索方式
 
-配合 mem0 长期记忆做全文理解（先记忆后代码）：
+配合 OpenViking 长期记忆做全文理解（先记忆后代码）：
 
 ```text
-1. 会话首轮 Agent 自动拉取项目共享池（CODEBUDDY.md 约定）：
-   get_memories(api_key=..., project_id="ai-dev-sop")
+1. 会话首轮 OpenViking 插件自动召回项目记忆池（原生行为）：
+   viking://resources/projects/ai-dev-sop
 
 2. 按主题精准检索：
-   search_memories(query="架构 技术栈", top_k=5)
-   search_memories(query="ADR 决策", top_k=5)
+   search(query="架构 技术栈")
+   search(query="ADR 决策")
 
 3. 历史经验借鉴：
-   search_memories(query="<问题关键词> 历史解决方案")
+   search(query="<问题关键词> 历史解决方案")
 
 4. 代码结构分析使用 IDE 原生能力（LSP 语义导航 / 文本搜索），
-   与 mem0 团队记忆互补（详见 SOP-M2 项目理解）。
+   与 OpenViking 团队记忆互补（详见 SOP-M2 项目理解）。
 ```
 
 ## 6.标准操作顺序：  
@@ -544,4 +524,4 @@ bearer_token_env_var = "MEM0_API_KEY"
 - 3.选择skill：  
    根据任务选择skill，无脑选着brainstorm [superpower]  
 - 4.执行任务：  
-   将优化的提示词，复制到你想执行的ai code工具里执行开发任务【mem0 记忆已自动加载，节省token】。  
+   将优化的提示词，复制到你想执行的ai code工具里执行开发任务【OpenViking 记忆已自动加载，节省token】。  

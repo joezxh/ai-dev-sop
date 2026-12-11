@@ -3,8 +3,9 @@
 > **版本**: v2.0
 > **适用阶段**: 开发流程 M5 - 团队协作
 > **目标读者**: 开发者、团队负责人
-> **协作方式**: 团队协作统一基于 mem0：项目共享池（`project_id`/`git_remote`）、
-> `metadata` 分类、Dashboard 管理、组织成员权限。
+> **协作方式**: 团队协作统一基于 OpenViking：项目记忆池
+> （`viking://resources/projects/<project>/`）+ ACL 权限树、
+> `tags` 分类、Web Studio / `ov` CLI 管理。
 
 ---
 
@@ -18,18 +19,18 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                    mem0 团队协作架构                               │
+│                    OpenViking 团队协作架构                          │
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                  │
 │  成员 A (CodeBuddy) ──┐                                          │
-│  成员 B (Cursor)   ───┼──► mem0 项目共享池                        │
-│  成员 C (Qoder)    ───┘    (project_id = f(git_remote))          │
+│  成员 B (Cursor)   ───┼──► OpenViking 项目记忆池                  │
+│  成员 C (Qoder)    ───┘    (viking://resources/projects/<p>/)    │
 │                              │                                   │
-│              metadata.type 分类归档（fact/decision/...）          │
+│              tags 分类（project/type/topic/role）                 │
 │                              │                                   │
 │                    ┌─────────▼──────────┐                        │
-│                    │ mem0 Dashboard      │                       │
-│                    │ 管理/检索/事件通知   │                        │
+│                    │ OpenViking Web Studio│                      │
+│                    │ 管理/检索/会话归档   │                        │
 │                    └────────────────────┘                        │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -42,59 +43,60 @@
 
 | 作用域 | 实现 | 用途 | 可见性 |
 |--------|------|------|--------|
-| 个人记忆 | `user_id`（个人 Key 写入，不带 project_id） | 个人记忆 | 仅本人 |
-| 项目共享池 | `project_id`（`git_remote` 解析，见 CODEBUDDY.md） | 项目共享 | 项目成员（admin key 跨用户读取） |
-| 团队/组织 | 同一组织下多个 Project | 团队共享 | 组织成员 |
+| 个人记忆 | 个人账号（`~/.openviking/ovcli.conf`） | 个人记忆 | 仅本人 |
+| 项目记忆池 | peer（git 仓库派生，见 `.openviking/config.json`） | 项目共享 | 被 ACL 授权的成员 |
+| 团队/组织 | 多个项目记忆池 + 角色目录 | 团队共享 | 按 ACL 授权 |
 
-### 2.2 分类体系（metadata.type + topic）
+### 2.2 分类体系（tags.type + topic）
 
-| type | 用途 | 示例 |
+| type 标签 | 用途 | 示例 |
 |------|------|------|
-| `fact` | 架构决策、技术约束 | "主数据库为 PostgreSQL" |
+| `doc` | 技术事实、规范 | "主数据库为 PostgreSQL" |
 | `decision` | ADR、方案取舍 | "ADR-042: 统一使用 OSS" |
-| `preference` | 代码风格、工具选择 | "偏好构造器注入" |
-| `note` | 经验教训、最佳实践、事故复盘 | "N+1 问题与解决方案" |
-| `conversation` | 会话留痕 | 每轮 Q/A 原文 |
+| `minutes` | 会议纪要 | 架构评审结论 |
+| `release` | 发布记录 | 版本发布说明 |
+| `lesson` | 经验教训、最佳实践、事故复盘 | "N+1 问题与解决" |
 
-主题维度写入 `metadata.topic`（如 `["支付","Redis"]`），检索靠语义搜索天然覆盖。
+主题维度通过 `tags`（`project` / `topic` / `role`）携带（如 `"topic":"支付,Redis"`），检索靠语义搜索天然覆盖。
 
 ### 2.3 建议的团队知识结构
 
 ```
-项目共享池 (project_id="ai-dev-sop")
-├── type=decision          # 架构决策 / ADR
-├── type=fact              # 技术事实
-├── type=note (topic=...)  # 经验教训 / 最佳实践 / 事故复盘
-├── type=preference        # 团队约定
-└── type=conversation      # 会话留痕（按 session_id 分组）
+项目记忆池 (viking://resources/projects/ai-dev-sop/)
+├── tech/                   # 技术文档与决策（tags.type=decision/doc）
+├── team/                   # 团队约定（tags.role 标注角色）
+├── lessons/                # 经验教训 / 事故复盘（tags.type=lesson）
+└── onboarding/             # 新人入门材料（tags.topic=onboarding）
 ```
 
 ---
 
 ## 3. 权限管理
 
-### 3.1 成员与角色（mem0 Settings → Members）
+### 3.1 账号与 ACL（OpenViking 权限树）
 
 ```text
-1. Dashboard → Settings → ORGANIZATION → Members
-2. Invite Member: 填写邮箱、选择作用域（Organization / Project）、选择角色
+1. 管理员部署服务（OpenViking docker compose，端口 1933）并创建账号
+2. 角色目录（如 tech/、team/）按 ACL 授权到成员/角色
+3. 账号体系、角色划分（Dev/Eng/PM/Sales）与授权命令详见子模块文档
+   OpenViking/docs/trae-openviking-team-best-practices.md
 ```
 
-### 3.2 权限级别
+### 3.2 权限粒度
 
-| 角色 | 权限 | 说明 |
-|------|------|------|
-| Can Read | 只读 | 标准 API 请求 + 读基础数据 |
-| Can Edit | 读写 | 增删改记忆、管理实体 |
-| Admin | 全部 | 含计费、成员、项目设置 |
+| 粒度 | 说明 |
+|------|------|
+| 目录级 ACL | 未授权目录在列表/检索结果中不可见 |
+| 读写分离 | 只读成员可 search/read；写入需授权 |
+| 管理员 | 服务端维护；root 密钥仅管理员持有，不入仓库 |
 
 ### 3.3 凭证分发
 
 ```text
-1. 每位成员在 Dashboard 创建自己的 API Key（绑定对应 Project）
-2. 写入本地 git-ignored 配置（CodeBuddy 为 .codebuddy/mem0.config.json）
-3. 成员加入 roster：在 mem0.config.json 的 roster[] 登记姓名与 user_id
-4. 项目共享池由 admin key 统一拉取（get_memories(project_id=...) 跨用户）
+1. 管理员分发服务端 api_key
+2. 每位成员写入 ~/.openviking/ovcli.conf（用户级，不入库）：url / api_key / account
+3. 项目绑定：peer 由 git 仓库自动派生，或在仓库根写 .openviking/config.json
+4. 仓库内不再保存任何凭证文件（旧配置方案已废弃）
 ```
 
 ---
@@ -103,43 +105,41 @@
 
 ### 4.1 多项目隔离与检索
 
-mem0 按 Project 隔离记忆；跨项目检索 = 分别查询各 Project（各持对应 Key）：
+OpenViking 按项目记忆池隔离（peer 派生自各仓库）；跨项目检索 = 分别查询各记忆池：
 
 ```bash
-# 项目 A 的共享池
-get_memories(api_key="<keyA>", project_id="project-a")
+# 项目 A 的记忆池
+find("viking://resources/projects/project-a")
 
-# 项目 B 的共享池
-get_memories(api_key="<keyB>", project_id="project-b")
+# 项目 B 的记忆池
+find("viking://resources/projects/project-b")
 ```
 
 ### 4.2 知识关联
 
-旧 Tunnel（跨 Wing 连接）由 mem0 的语义检索替代：相关主题的记忆
-（即使写入自不同会话/成员）在语义空间中天然相邻，`search_memories` 一次召回。
+相关主题的记忆（即使写入自不同会话/成员）由 OpenViking 的语义检索
+天然关联，`search` 一次召回，L0→L1→L2 分层按需展开。
 
-### 4.3 团队事件通知（Webhooks）
+### 4.3 团队知识共享
 
 ```text
-Dashboard → Webhooks → Add New Webhook
-  事件: Add Memory / Update Memory / Delete Memory / Categorize Memory
-  用途: 新知识入库时通知团队 IM（Slack/钉钉等）
+- 写入项目记忆池的内容对全部被授权成员即时共享（无需逐人转发）
+- 会话归档由插件自动提交，成员通过 session_history / Web Studio 查阅
+- 重要沉淀（决策/规范）建议 remember 后用 tags 标注 topic/role，便于 ls 过滤
 ```
 
 ---
 
 ## 5. ADR 管理
 
-### 5.1 创建 ADR（写入共享池）
+### 5.1 创建 ADR（写入项目记忆池）
 
 ```bash
-add_memory(
-  text="ADR-042: 统一使用阿里云 OSS。状态: accepted。
+remember(
+  content="ADR-042: 统一使用阿里云 OSS。状态: accepted。
         背景: 需要统一文件存储方案。决策: 采用阿里云 OSS，封装 FileService 统一接口，
         使用 STS 令牌实现临时凭证。影响: 增加云服务成本，需要统一配置管理。",
-  api_key="<from config>", git_remote="<from config>",
-  project_id="ai-dev-sop",
-  metadata={"type":"decision", "topic":["ADR","存储"], "created_at":"<ISO8601>"}
+  tags={"project":"ai-dev-sop", "type":"decision", "topic":"ADR,存储"}
 )
 ```
 
@@ -147,25 +147,25 @@ add_memory(
 
 ```bash
 # 语义搜索
-search_memories(query="文件存储 ADR", top_k=5)
+search("文件存储 ADR")
 
-# 全量浏览（按 created_at 排序）
-get_memories(api_key=..., project_id="ai-dev-sop")
+# 全量浏览项目记忆池
+find("viking://resources/projects/ai-dev-sop")
 ```
 
 ### 5.3 更新/废弃 ADR
 
 ```bash
 # 1. 找到旧 ADR
-search_memories(query="ADR-023")
+search("ADR-023")
 
-# 2a. 更新内容
-update_memory(memory_id="xxx", text="ADR-023（已废弃）: ... 新决策见 ADR-042")
-
-# 2b. 或写入新 ADR 记忆，mem0 的 Dream(Supersede) 会自动淘汰过时事实
+# 2. write 覆写更新后的内容（同一 URI 原地更新）
+write("viking://resources/projects/ai-dev-sop/tech/adr-023.md",
+      content="ADR-023（已废弃）: ... 新决策见 ADR-042",
+      tags="project=ai-dev-sop,type=decision")
 ```
 
-> 文件形态的 ADR（`docs/**/ADR-*.md`）仍以文件为源；mem0 中的 ADR 记忆是其
+> 文件形态的 ADR（`docs/**/ADR-*.md`）仍以文件为源；OpenViking 中的 ADR 记忆是其
 > 可检索摘要，两者通过 ADR 编号对应。
 
 ---
@@ -183,44 +183,44 @@ update_memory(memory_id="xxx", text="ADR-023（已废弃）: ... 新决策见 AD
 │     ↓                                                        │
 │  2. 提取有价值的知识（durable 事实/决策/经验）                 │
 │     ↓                                                        │
-│  3. 选择 metadata.type 与 topic                              │
+│  3. 选择 tags.type 与 topic                                  │
 │     ↓                                                        │
-│  4. add_memory 写入项目共享池                                 │
+│  4. remember 写入项目记忆池                                   │
 │     ↓                                                        │
-│  5. search_memories 验证（可选）                              │
+│  5. search 验证（可选）                                       │
 │     ↓                                                        │
-│  6. Webhook 自动通知团队（如已配置）                          │
+│  6. 被授权成员通过检索/会话归档自动可见                        │
 │                                                              │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 ### 6.2 贡献类型
 
-| 类型 | metadata.type | 示例 |
+| 类型 | tags.type | 示例 |
 |------|---------------|------|
 | 技术决策 | `decision` | ADR 记录 |
-| 最佳实践 | `note` (topic=best-practices) | 代码规范 |
-| 经验教训 | `note` | Bug 分析 |
-| 工具配置 | `preference` | IDE 配置 |
-| 事故报告 | `note` (topic=incident) | 复盘记录 |
+| 最佳实践 | `lesson` (topic=best-practices) | 代码规范 |
+| 经验教训 | `lesson` | Bug 分析 |
+| 工具配置 | `doc` | IDE 配置 |
+| 事故报告 | `lesson` (topic=incident) | 复盘记录 |
 
 ### 6.3 贡献示例
 
 ```bash
 # 贡献架构决策
-add_memory(
-  text="ADR-042: 统一使用阿里云 OSS。状态 accepted，日期 2024-07-10。
+remember(
+  content="ADR-042: 统一使用阿里云 OSS。状态 accepted，日期 2024-07-10。
         决策: 采用 OSS 统一文件存储；封装 FileService 统一接口；STS 临时凭证。
         影响: 需要统一配置管理；考虑多账号隔离。",
-  metadata={"type":"decision", "topic":["ADR","存储"], "created_at":"<ISO8601>"}
+  tags={"project":"ai-dev-sop", "type":"decision", "topic":"ADR,存储"}
 )
 
 # 贡献最佳实践
-add_memory(
-  text="Spring Boot 最佳实践: 1. 构造器注入代替 @Autowired; 2. @ConfigurationProperties
+remember(
+  content="Spring Boot 最佳实践: 1. 构造器注入代替 @Autowired; 2. @ConfigurationProperties
         管理配置; 3. @Validated 参数校验; 4. @ControllerAdvice 统一异常;
         5. 日志用占位符而非字符串拼接。",
-  metadata={"type":"note", "topic":["best-practices","spring"], "created_at":"<ISO8601>"}
+  tags={"project":"ai-dev-sop", "type":"lesson", "topic":"best-practices,spring"}
 )
 ```
 
@@ -231,7 +231,7 @@ add_memory(
 ### 7.1 Onboarding 知识结构
 
 ```
-项目共享池 (metadata.topic="onboarding")
+项目记忆池 (topic=onboarding)
 ├── getting-started      # 入门指南（环境搭建/开发流程）
 ├── tools-setup          # 工具配置（IDE/Git/CI/CD）
 └── coding-standards     # 代码规范（Java/SQL/API）
@@ -241,22 +241,22 @@ add_memory(
 
 ```bash
 # Agent 批量检索后整理为 Markdown 手册
-get_memories(api_key=..., project_id="ai-dev-sop", limit=100)
+find("viking://resources/projects/ai-dev-sop")
 # → Agent 过滤 topic=onboarding 的条目 → 生成 onboarding-guide.md
 ```
 
 ### 7.3 新人接收流程
 
 ```
-1. 按 SOP-M1 完成 mem0 环境接入
+1. 按 SOP-M1 完成 OpenViking 环境接入
    ↓
-2. 首次会话自动拉取项目共享池（CODEBUDDY.md 规则）
+2. 首次会话插件自动召回项目记忆（OpenViking 插件 + CODEBUDDY.md 规则）
    ↓
-3. 向 Agent 提问 onboarding 相关问题（search_memories 自动召回）
+3. 向 Agent 提问 onboarding 相关问题（search 自动召回）
    ↓
 4. 完成第一个任务
    ↓
-5. 开始贡献团队知识（add_memory）
+5. 开始贡献团队知识（remember/write）
 ```
 
 ---
@@ -265,19 +265,19 @@ get_memories(api_key=..., project_id="ai-dev-sop", limit=100)
 
 ### 8.1 记忆维护
 
-- **定期清理**: Dashboard → Memories 审查过时记忆，`delete_memory` 或由 Dream 自动淘汰
-- **类型规范**: 确保 `metadata.type` 准确，便于过滤统计
-- **监控使用**: Dashboard → Dashboard 页查看存储/召回/利用率指标
+- **定期清理**: `find` 记忆池 / Web Studio 审查过时记忆，`write` 覆写或清理
+- **标签规范**: 确保 `tags.type` 准确，便于过滤统计
+- **使用监控**: Web Studio 或 `ov` CLI 查看记忆树 / 会话归档
 
 ### 8.2 知识质量
 
 - **具体性**: 提供足够的上下文和示例
 - **可操作性**: 他人看后能据此行动
-- **定期更新**: 过时知识用 `update_memory` 更新或写入新记忆（Supersede 自动替代）
+- **定期更新**: 过时知识用 `search` 定位后 `write` 覆写更新
 
 ### 8.3 协作文化
 
-- **鼓励贡献**: 认可知识贡献者（metadata.by 记录提交者）
+- **鼓励贡献**: 认可知识贡献者（通过 tags.role 记录提交者）
 - **分享文化**: 有价值的信息及时入库
 - **反馈机制**: 发现错误记忆及时修正
 
@@ -289,50 +289,50 @@ get_memories(api_key=..., project_id="ai-dev-sop", limit=100)
 
 | 检查项 | 验证方式 |
 |--------|----------|
-| 成员已加入 | Dashboard → Members 列表可见 |
-| 权限配置正确 | Can Read 成员尝试写入应被拒 |
-| 各成员 Key 可用 | 各自 `get_memories` 非报错 |
+| 成员已加入 | 账号已创建并被 ACL 授权 |
+| 权限配置正确 | 只读成员写入目标目录应被拒 |
+| 各成员 Key 可用 | 各自 `ov health` 正常 |
 
 ### 9.2 协作验证
 
 | 检查项 | 验证方式 |
 |--------|----------|
-| 知识可搜索 | 成员 A 写入 → 成员 B `search_memories` 可召回 |
-| 共享池完整 | `get_memories(project_id=...)` 返回跨用户记忆 |
-| 事件通知 | 配置 Webhook 后写入记忆，观察回调 |
+| 知识可搜索 | 成员 A 写入 → 成员 B `search`/`find` 可召回 |
+| 记忆池完整 | `find("viking://resources/projects/...")` 返回各成员记忆 |
+| 会话归档可见 | `session_history` / Web Studio 可查看会话归档 |
 
 ---
 
 ## 10. 常见问题
 
-### 10.1 无法访问共享池
+### 10.1 无法访问记忆池
 
 ```
 解决:
-1. 确认 api_key 属于同一 Project
-2. 确认使用了 project_id / git_remote 参数（个人 user_id 池不可跨用户）
-3. admin key 可跨用户读取；普通成员 Key 需成员身份
+1. 确认 ~/.openviking/ovcli.conf 的 url/api_key 正确
+2. 确认账号对目标目录有 ACL 权限（未授权目录不可见）
+3. 确认 peer 绑定（仓库根 .openviking/config.json）
 ```
 
 ### 10.2 知识冲突
 
 ```
 解决:
-1. 先 search_memories 确认是否重复
-2. update_memory 更新已有记忆而非创建新的
-3. 语义重复项由 Dream(Merge) 后台自动合并
+1. 先 search 确认是否重复
+2. 同一 URI 用 write 覆写更新而非新建
+3. 定期语义查重，以 write 合并
 ```
 
 ### 10.3 成员离职
 
 ```
 解决:
-1. Dashboard → Members 移除成员 / 降级为 Can Read
-2. 其记忆仍在共享池中（metadata.by 可追溯）
-3. 必要时 delete_entities 清理其个人实体记忆
+1. 撤销其 ACL 授权 / 使 api_key 失效
+2. 其记忆仍在项目记忆池中（tags.role 可追溯）
+3. 必要时清理其个人实体记忆
 ```
 
 ---
 
-*文档更新: 2026-09-18*
+*文档更新: 2026-12-11（记忆系统迁移至 OpenViking）*
 *下一步: [Phase 4: AI IDE 自动化配置](./SOP-P4-automation.md)*

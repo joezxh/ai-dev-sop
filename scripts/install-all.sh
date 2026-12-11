@@ -1,19 +1,18 @@
 #!/bin/bash
-# install-all.sh - mem0 记忆系统一键安装脚本
+# install-all.sh - OpenViking 记忆系统一键安装脚本
 #
-# 旧双轨记忆系统（MemPalace / cbmem-team / codebase-memory-mcp）已移除，
-# 记忆功能统一由自托管 mem0 提供（deploy/mem0）。
+# 旧自托管记忆方案已于 2026-12 移除，记忆功能统一由 OpenViking 提供
+# （子模块 OpenViking/，Docker 部署，默认端口 1933）。
 #
 # 使用方法:
 #   ./install-all.sh [选项]
 #
 # 选项:
-#   --skip-mem0    跳过 mem0 服务安装
-#   --help         显示帮助
+#   --skip-openviking    跳过 OpenViking 服务安装
+#   --help               显示帮助
 #
-# 仅负责 mem0 服务端安装/启动；IDE 接入（MCP 配置 + 规则文件 + 凭证
-# + 转录直投 SessionStart hook，零 LLM 逐字留痕）
-# 请运行 scripts/mem0-setup.sh。
+# 仅负责 OpenViking 服务端安装/启动；IDE 接入（插件 + MCP + 凭证）
+# 请使用 OpenViking 官方安装器，见 docs/ide-config/ide-mcp-templates.md。
 
 set -e
 
@@ -25,29 +24,29 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 # 默认配置
-SKIP_MEM0=false
+SKIP_OPENVIKING=false
 
 show_help() {
     cat << EOF
-${BLUE}mem0 记忆系统一键安装脚本${NC}
+${BLUE}OpenViking 记忆系统一键安装脚本${NC}
 
 ${YELLOW}使用方法:${NC}
     $0 [选项]
 
 ${YELLOW}选项:${NC}
-    --skip-mem0    跳过 mem0 服务安装
-    --help         显示此帮助信息
+    --skip-openviking    跳过 OpenViking 服务安装
+    --help               显示此帮助信息
 
 ${YELLOW}示例:${NC}
-    $0                                # 完整安装（启动 mem0 服务）
+    $0                                # 完整安装（启动 OpenViking 服务）
 
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --skip-mem0)  SKIP_MEM0=true; shift ;;
-        --help)       show_help; exit 0 ;;
+        --skip-openviking)  SKIP_OPENVIKING=true; shift ;;
+        --help)             show_help; exit 0 ;;
         *) echo -e "${RED}未知选项: $1${NC}"; show_help; exit 1 ;;
     esac
 done
@@ -72,36 +71,37 @@ check_port() {
     return 1
 }
 
-# ========== mem0 服务安装 ==========
-install_mem0() {
-    if [ "$SKIP_MEM0" = true ]; then
-        print_info "跳过 mem0 服务安装"; return
+# ========== OpenViking 服务安装 ==========
+install_openviking() {
+    if [ "$SKIP_OPENVIKING" = true ]; then
+        print_info "跳过 OpenViking 服务安装"; return
     fi
 
-    print_header "安装 mem0"
+    print_header "安装 OpenViking"
 
     if ! check_command docker; then
         print_error "请先安装 Docker: https://docs.docker.com/get-docker/"
         exit 1
     fi
 
-    if ! check_port 8080 "mem0-api (MCP)"; then
-        print_info "启动 mem0 (API:8888 / MCP:8080 / Dashboard:3001)..."
-        cd "$(dirname "$0")/../deploy/mem0"
+    local ovDir="$(dirname "$0")/../OpenViking"
+    if [ ! -f "$ovDir/docker-compose.yml" ]; then
+        print_error "缺少 OpenViking 子模块，请先执行: git submodule update --init OpenViking"
+        exit 1
+    fi
 
-        if [ ! -f .env ]; then
-            print_error "缺少 deploy/mem0/.env，请按 docker-compose.yaml 注释准备环境变量"
-            exit 1
-        fi
+    if ! check_port 1933 "OpenViking"; then
+        print_info "启动 OpenViking (端口 1933)..."
+        cd "$ovDir"
 
         docker compose up -d
-        print_info "等待 mem0 启动..."
-        sleep 8
+        print_info "等待 OpenViking 启动..."
+        sleep 10
 
-        if curl -sf "http://localhost:8888/docs" > /dev/null 2>&1; then
-            print_success "mem0 安装成功"
+        if curl -sf "http://localhost:1933/health" > /dev/null 2>&1; then
+            print_success "OpenViking 安装成功"
         else
-            print_error "mem0 启动失败，请检查日志"
+            print_error "OpenViking 启动失败，请检查日志"
             docker compose logs --tail 50
         fi
         cd - > /dev/null
@@ -112,31 +112,31 @@ install_mem0() {
 verify_install() {
     print_header "验证安装"
 
-    if [ "$SKIP_MEM0" = false ]; then
-        print_info "检查 mem0..."
-        if curl -sf "http://localhost:8888/docs" > /dev/null 2>&1; then
-            print_success "mem0 API: http://localhost:8888 ✓"
+    if [ "$SKIP_OPENVIKING" = false ]; then
+        print_info "检查 OpenViking..."
+        if curl -sf "http://localhost:1933/health" > /dev/null 2>&1; then
+            print_success "OpenViking: http://localhost:1933 ✓"
         else
-            print_error "mem0 API: http://localhost:8888 ✗"
-        fi
-        if curl -sf "http://localhost:3001" > /dev/null 2>&1; then
-            print_success "mem0 Dashboard: http://localhost:3001 ✓"
+            print_error "OpenViking: http://localhost:1933 ✗"
         fi
     fi
 }
 
 main() {
-    print_header "mem0 记忆系统一键安装"
+    print_header "OpenViking 记忆系统一键安装"
 
-    install_mem0
+    install_openviking
     verify_install
 
     print_header "安装完成"
     echo -e "${GREEN}下一步:${NC}"
-    echo "  1. 在 Dashboard (http://localhost:3001) 创建 API Key"
-    echo "  2. 接入 IDE：运行 scripts/mem0-setup.sh（一键配置 MCP + 规则文件 + 凭证并校验）"
+    echo "  1. 接入 IDE：运行 OpenViking 官方安装器"
+    echo "     macOS/Linux: curl -fsSL https://openviking.ai/install | bash"
+    echo "     Windows PowerShell: irm https://openviking.ai/install.ps1 | iex"
+    echo "     或按模板手动配置 MCP：docs/ide-config/ide-mcp-templates.md"
+    echo "  2. 配置 ~/.openviking/ovcli.conf（url / api_key / account，勿入库）"
     echo ""
-    echo -e "${BLUE}详细文档: docs/quick-ref/mem0-manual.md${NC}"
+    echo -e "${BLUE}详细文档: docs/quick-ref/openviking-manual.md${NC}"
     echo ""
 }
 

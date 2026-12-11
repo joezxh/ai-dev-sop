@@ -12,13 +12,13 @@
 | §2 | 提示词生成 - 测试/开发提示词、场景模板、一句话 PRD |
 | §3 | 测试与开发 - 端到端执行、批量处理 |
 | §4 | 场景开发 SOP - 脚手架、一句话需求、复制、升级 Pipeline |
-| §5 | mem0 记忆共享 - 安装、凭证、工具速查、自动化约定 |
+| §5 | OpenViking 记忆共享 - 安装、凭证、工具速查、自动化约定 |
 | §6 | 文档编写 - 产品研究、市场调研模板 |
 
-## 记忆系统（mem0）
+## 记忆系统（OpenViking）
 
 - 安装配置：[SOP-M1](/guide/SOP-M2-understanding)（仓库 `docs/sop/SOP-M1-installation.md`）
 - 工具速查：[mem-tools](/guide/mem-tools)
 - 知识沉淀：[SOP-M4](/guide/SOP-M4-knowledge)
 - 团队协作：[SOP-M5](/guide/SOP-M5-collaboration)
-- 配置手册：[mem0 配置手册](/guide/mem0-manual)（站点快照；仓库权威母本 `docs/quick-ref/mem0-manual.md`）
+- 配置手册：[OpenViking 使用手册](/guide/openviking-manual)（站点快照；仓库权威母本 `docs/quick-ref/openviking-manual.md`）
